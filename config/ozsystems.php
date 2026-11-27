@@ -24,8 +24,8 @@ return [
             'tagline' => 'Passenger simulation',
             'description' => 'Turns real network traffic into individual passengers and cargo, each planning a journey and boarding real pilots\' aircraft.',
             'url' => env('OZPAX_URL'),
-            'logo' => null,
-            'accent' => '#a78bfa',
+            'logo' => 'img/projects/ozpax.svg',
+            'accent' => '#ff8a5b',
         ],
     ],
 ];
