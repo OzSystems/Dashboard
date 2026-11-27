@@ -4,7 +4,7 @@
 
 @section('content')
     <div class="auth-card">
-        <span class="brand-mark" style="width:52px;height:52px;font-size:1.25rem;margin:0 auto 1.25rem;border-radius:14px;" aria-hidden="true">Oz</span>
+        <img class="auth-mark" src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
         <h1>Sign in to OzSystems</h1>
         <p>Use your VATSIM account to access OzBays, OzServer and OzPAX.</p>
 

@@ -43,7 +43,7 @@
 @endphp
 
 @section('content')
-    <section class="profile-header" style="margin-top: 1.25rem;">
+    <section class="profile-header">
         @if ($user->discordAvatarUrl())
             <img class="avatar avatar-lg" src="{{ $user->discordAvatarUrl() }}" alt="">
         @else
@@ -52,7 +52,7 @@
         <div>
             <h1>{{ $user->fname }} {{ $user->lname }}</h1>
             <div class="profile-meta">
-                <span>CID {{ $user->id }}</span>
+                <span>CID <span class="cid">{{ $user->id }}</span></span>
                 @if ($role)
                     <span class="badge">{{ $role->name }}</span>
                 @endif

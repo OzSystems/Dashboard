@@ -2,18 +2,29 @@
 
 @section('content')
     <section class="hero">
-        <span class="eyebrow">OzSystems Account Hub</span>
-        <h1>One account for <span class="accent">every Oz project</span></h1>
-        <p>Sign in once with VATSIM and use the same profile, roles and Discord link across OzBays, OzServer and OzPAX.</p>
+        <div>
+            <span class="eyebrow">Account Hub</span>
+            <h1>One account for <span class="accent">every Oz project.</span></h1>
+            <p>Sign in once with VATSIM and use the same profile, roles and Discord link across OzBays, OzServer and OzPAX.</p>
 
-        <div class="hero-actions">
-            @auth
-                <a href="{{ route('profile.show') }}" class="btn btn-primary">Manage your profile</a>
-            @else
-                <a href="{{ route('login') }}" class="btn btn-primary">Sign in with VATSIM</a>
-            @endauth
+            <div class="hero-actions">
+                @auth
+                    <a href="{{ route('profile.show') }}" class="btn btn-primary">Manage your profile</a>
+                @else
+                    <a href="{{ route('login') }}" class="btn btn-primary">Sign in with VATSIM</a>
+                @endauth
+                <a href="#projects" class="btn btn-ghost">See the projects</a>
+            </div>
+        </div>
+        <div class="hero-mark" aria-hidden="true">
+            <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
         </div>
     </section>
+
+    <div class="section-title" id="projects">
+        <h2>Projects</h2>
+        <span>All signed in through OzSystems</span>
+    </div>
 
     <section class="projects" aria-label="Projects">
         @foreach ($projects as $key => $project)
@@ -45,14 +56,17 @@
 
     <section class="features" aria-label="How it works">
         <div class="feature">
+            <span class="num">01</span>
             <h3>Sign in with VATSIM</h3>
             <p>Your account is your VATSIM CID. Your name and email are kept up to date from VATSIM every time you sign in.</p>
         </div>
         <div class="feature">
+            <span class="num">02</span>
             <h3>Link Discord once</h3>
             <p>Connect Discord here and it carries over to every project, including server roles and notifications.</p>
         </div>
         <div class="feature">
+            <span class="num">03</span>
             <h3>Roles managed centrally</h3>
             <p>Roles and permissions live in OzSystems, so access to each project is granted from one place.</p>
         </div>

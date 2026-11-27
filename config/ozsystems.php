@@ -8,8 +8,8 @@ return [
             'tagline' => 'Live bay allocation',
             'description' => 'Automatic gate and bay assignments for VATSIM flights into Australian and Oceania airports, with a live map and airport boards.',
             'url' => env('OZBAYS_URL'),
-            'logo' => 'img/projects/ozbays.png',
-            'accent' => '#38bdf8',
+            'logo' => null,
+            'accent' => '#ffd400',
         ],
         'ozserver' => [
             'name' => 'OzServer',
@@ -17,7 +17,7 @@ return [
             'description' => 'A central authority server for vatSys that keeps airspace ownership and tag data consistent across every VATPAC controller.',
             'url' => env('OZSERVER_URL', 'https://ozserver.org'),
             'logo' => 'img/projects/ozserver.svg',
-            'accent' => '#a78bfa',
+            'accent' => '#5b8cff',
         ],
         'ozpax' => [
             'name' => 'OzPAX',
@@ -25,7 +25,7 @@ return [
             'description' => 'Turns real network traffic into individual passengers and cargo, each planning a journey and boarding real pilots\' aircraft.',
             'url' => env('OZPAX_URL'),
             'logo' => null,
-            'accent' => '#34d399',
+            'accent' => '#a78bfa',
         ],
     ],
 ];

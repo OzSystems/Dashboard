@@ -6,17 +6,27 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@hasSection('title')@yield('title') · @endif{{ config('app.name', 'OzSystems') }}</title>
 
+    <meta name="description" content="One account for OzBays, OzServer and OzPAX.">
+    <meta name="theme-color" content="#060A13">
+    <meta property="og:title" content="{{ config('app.name', 'OzSystems') }}">
+    <meta property="og:description" content="One account for OzBays, OzServer and OzPAX.">
+    <meta property="og:image" content="{{ asset('img/brand/social.png') }}">
+    <meta name="twitter:card" content="summary_large_image">
+
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/site.css') }}?v={{ @filemtime(public_path('css/site.css')) }}">
 </head>
 <body>
     <header class="site-header">
         <div class="container">
             <a class="brand" href="{{ route('home') }}">
-                <span class="brand-mark" aria-hidden="true">Oz</span>
-                OzSystems
+                <img src="{{ asset('img/brand/ozsystems-logo-on-dark.png') }}" alt="OzSystems" width="170" height="30">
             </a>
 
             <nav class="nav" aria-label="Main">
@@ -36,7 +46,7 @@
                         </form>
                     </div>
                 @else
-                    <a href="{{ route('login') }}" class="btn btn-primary btn-sm" style="color:#fff; margin-left:.5rem;">Sign in</a>
+                    <a href="{{ route('login') }}" class="btn btn-primary btn-sm" style="color: var(--ink); margin-left: .5rem;">Sign in</a>
                 @endauth
             </nav>
         </div>
@@ -56,7 +66,10 @@
 
     <footer class="site-footer">
         <div class="container">
-            <span>&copy; {{ date('Y') }} OzSystems. One account for OzBays, OzServer and OzPAX.</span>
+            <span class="footer-brand">
+                <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
+                &copy; {{ date('Y') }} OzSystems
+            </span>
             <span>Not affiliated with or endorsed by VATSIM.</span>
         </div>
     </footer>
