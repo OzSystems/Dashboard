@@ -2,31 +2,153 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+/**
+ * An OzSystems account. The id is the member's VATSIM CID. Name and email are refreshed from VATSIM Connect on
+ * every login; everything else is managed here and shared with OzBays, OzServer and OzPAX.
+ */
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasRoles, Notifiable;
+
+    /** Role every new account starts with. */
+    public const DEFAULT_ROLE = 'Pilot';
 
     /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
+     * The id is the VATSIM CID, not an auto-increment. Without this, creating a user overwrites the id with the
+     * database's last insert id (0), so the created() hook below makes preferences for user 0 and the login fails.
      */
+    public $incrementing = false;
+
+    protected $fillable = [
+        'id',
+        'fname',
+        'lname',
+        'email',
+        'gdpr_subscribed_emails',
+        'deleted',
+        'init',
+        'display_cid_only',
+        'discord_user_id',
+        'discord_username',
+        'discord_member',
+        'discord_avatar',
+        'last_seen',
+    ];
+
+    protected $hidden = [
+        'remember_token',
+    ];
+
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'gdpr_subscribed_emails' => 'boolean',
+            'deleted' => 'boolean',
+            'display_cid_only' => 'boolean',
+            'discord_member' => 'boolean',
+            'last_seen' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::created(function (User $user) {
+            $user->userPreferences()->create();
+
+            if (Role::where('name', self::DEFAULT_ROLE)->exists()) {
+                $user->assignRole(self::DEFAULT_ROLE);
+            }
+        });
+    }
+
+    /**
+     * The member's name as they have chosen to show it (preferences.name_format):
+     * 0 = CID only, 1 = first name, 2 = first name + last initial, 3 = full name.
+     *
+     * $format: 'FLC' = name with CID, 'FL' = name only, 'F' = first name only.
+     */
+    public function fullName(string $format): ?string
+    {
+        $nameFormat = (int) $this->getUserPreferencesOrCreate()->name_format;
+
+        if ($nameFormat === 0) {
+            return (string) $this->id;
+        }
+
+        $name = match ($format === 'F' ? 1 : $nameFormat) {
+            1 => $this->fname,
+            2 => $this->fname.' '.mb_substr((string) $this->lname, 0, 1),
+            3 => $this->fname.' '.$this->lname,
+            default => null,
+        };
+
+        if ($name === null) {
+            return null;
+        }
+
+        return $format === 'FLC' ? $name.' - '.$this->id : $name;
+    }
+
+    /** Discord profile picture, falling back to Discord's default avatar for linked users without one. */
+    public function discordAvatarUrl(): ?string
+    {
+        if ($this->discord_avatar) {
+            return $this->discord_avatar;
+        }
+
+        if ($this->discord_user_id) {
+            return 'https://cdn.discordapp.com/embed/avatars/'.(((int) $this->discord_user_id >> 22) % 6).'.png';
+        }
+
+        return null;
+    }
+
+    public function initials(): string
+    {
+        $initials = mb_strtoupper(mb_substr((string) $this->fname, 0, 1).mb_substr((string) $this->lname, 0, 1));
+
+        return $initials !== '' ? $initials : '?';
+    }
+
+    public function hasDiscord(): bool
+    {
+        return $this->discord_user_id !== null;
+    }
+
+    public function userPreferences(): HasOne
+    {
+        return $this->hasOne(UserPreference::class, 'user_id', 'id');
+    }
+
+    public function getUserPreferencesOrCreate(): UserPreference
+    {
+        if ($this->relationLoaded('userPreferences') && $this->userPreferences) {
+            return $this->userPreferences;
+        }
+
+        $preferences = $this->userPreferences()->firstOrCreate(['user_id' => $this->id]);
+        $this->setRelation('userPreferences', $preferences);
+
+        return $preferences;
+    }
+
+    /** The member's most senior role (lowest role id), giving them the default role if they have none. */
+    public function highestRole(): ?Role
+    {
+        if ($this->roles->isEmpty() && Role::where('name', self::DEFAULT_ROLE)->exists()) {
+            $this->assignRole(self::DEFAULT_ROLE);
+            $this->load('roles');
+        }
+
+        return $this->roles->sortBy('id')->first();
     }
 }

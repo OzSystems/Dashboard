@@ -1,0 +1,60 @@
+@extends('layouts.app')
+
+@section('content')
+    <section class="hero">
+        <span class="eyebrow">OzSystems Account Hub</span>
+        <h1>One account for <span class="accent">every Oz project</span></h1>
+        <p>Sign in once with VATSIM and use the same profile, roles and Discord link across OzBays, OzServer and OzPAX.</p>
+
+        <div class="hero-actions">
+            @auth
+                <a href="{{ route('profile.show') }}" class="btn btn-primary">Manage your profile</a>
+            @else
+                <a href="{{ route('login') }}" class="btn btn-primary">Sign in with VATSIM</a>
+            @endauth
+        </div>
+    </section>
+
+    <section class="projects" aria-label="Projects">
+        @foreach ($projects as $key => $project)
+            <article class="project-card" style="--accent: {{ $project['accent'] }}">
+                <div class="project-head">
+                    <div class="project-logo">
+                        @if ($project['logo'])
+                            <img src="{{ asset($project['logo']) }}" alt="">
+                        @else
+                            <span aria-hidden="true">{{ mb_substr($project['name'], 2, 1) }}</span>
+                        @endif
+                    </div>
+                    <div>
+                        <h2>{{ $project['name'] }}</h2>
+                        <span class="project-tagline">{{ $project['tagline'] }}</span>
+                    </div>
+                </div>
+
+                <p>{{ $project['description'] }}</p>
+
+                @if ($project['url'])
+                    <a href="{{ $project['url'] }}" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Open {{ $project['name'] }} &rarr;</a>
+                @else
+                    <span class="badge badge-muted">Coming soon</span>
+                @endif
+            </article>
+        @endforeach
+    </section>
+
+    <section class="features" aria-label="How it works">
+        <div class="feature">
+            <h3>Sign in with VATSIM</h3>
+            <p>Your account is your VATSIM CID. Your name and email are kept up to date from VATSIM every time you sign in.</p>
+        </div>
+        <div class="feature">
+            <h3>Link Discord once</h3>
+            <p>Connect Discord here and it carries over to every project, including server roles and notifications.</p>
+        </div>
+        <div class="feature">
+            <h3>Roles managed centrally</h3>
+            <p>Roles and permissions live in OzSystems, so access to each project is granted from one place.</p>
+        </div>
+    </section>
+@endsection

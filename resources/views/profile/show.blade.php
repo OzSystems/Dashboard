@@ -1,0 +1,175 @@
+@extends('layouts.app')
+
+@section('title', 'Your profile')
+@section('container-class', 'container-narrow')
+
+@php
+    $nameFormats = [
+        3 => $user->fname.' '.$user->lname.' - '.$user->id,
+        2 => $user->fname.' '.mb_substr((string) $user->lname, 0, 1).' - '.$user->id,
+        1 => $user->fname.' - '.$user->id,
+        0 => (string) $user->id,
+    ];
+
+    // name => [label, description, current value]
+    $toggle = fn (string $name, string $label, string $description, $value) => compact('name', 'label', 'description', 'value');
+
+    $sections = [
+        'communications' => [
+            'title' => 'Emails',
+            'intro' => 'Choose which emails we can send to '.($user->email ?: 'you').'.',
+            'toggles' => [
+                $toggle('gdpr_subscribed_emails', 'Newsletters & announcements', 'Occasional updates about the Oz projects.', $user->gdpr_subscribed_emails),
+                $toggle('email_feedback', 'Feedback replies', 'An email when someone replies to feedback you sent.', $preferences->email_feedback),
+            ],
+        ],
+        'discord-notifications' => [
+            'title' => 'Discord notifications',
+            'intro' => 'Opt in to the Discord roles that ping you. These apply once you have joined the server.',
+            'toggles' => [
+                $toggle('news_general', 'General announcements', 'Important news across all projects.', $preferences->news_general),
+                $toggle('news_notifications', 'News articles', 'A ping whenever a new article is published.', $preferences->news_notifications),
+                $toggle('ozbays_updates', 'OzBays updates', 'Release notes and changes to OzBays.', $preferences->ozbays_updates),
+            ],
+        ],
+        'ozbays' => [
+            'title' => 'OzBays',
+            'intro' => 'Settings used by OzBays.',
+            'toggles' => [
+                $toggle('hoppie_usage', 'Send bay assignments over Hoppie', 'Receive your assigned bay as a CPDLC message via the Hoppie network.', $preferences->hoppie_usage),
+            ],
+        ],
+    ];
+@endphp
+
+@section('content')
+    <section class="profile-header" style="margin-top: 1.25rem;">
+        @if ($user->discordAvatarUrl())
+            <img class="avatar avatar-lg" src="{{ $user->discordAvatarUrl() }}" alt="">
+        @else
+            <span class="avatar avatar-lg" aria-hidden="true">{{ $user->initials() }}</span>
+        @endif
+        <div>
+            <h1>{{ $user->fname }} {{ $user->lname }}</h1>
+            <div class="profile-meta">
+                <span>CID {{ $user->id }}</span>
+                @if ($role)
+                    <span class="badge">{{ $role->name }}</span>
+                @endif
+                @foreach ($user->roles->where('id', '!=', $role?->id) as $otherRole)
+                    <span class="badge badge-muted">{{ $otherRole->name }}</span>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    <section class="card" id="account">
+        <div class="card-head">
+            <h2>Account details</h2>
+            <p>These come from VATSIM and are refreshed every time you sign in. To change them, update your VATSIM account.</p>
+        </div>
+        <div class="card-body">
+            <dl class="details">
+                <div><dt>VATSIM CID</dt><dd>{{ $user->id }}</dd></div>
+                <div><dt>Name</dt><dd>{{ $user->fname }} {{ $user->lname }}</dd></div>
+                <div><dt>Email</dt><dd>{{ $user->email ?: 'Not shared' }}</dd></div>
+                <div><dt>Member since</dt><dd>{{ $user->created_at?->format('j M Y') ?? 'Unknown' }}</dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <section class="card" id="discord">
+        <div class="card-head">
+            <h2>Discord</h2>
+            <p>Link Discord to sign in with it, get your server roles and receive notifications.</p>
+        </div>
+        <div class="card-body">
+            <div class="discord-account">
+                @if ($user->hasDiscord())
+                    <img class="avatar" style="width:48px;height:48px;" src="{{ $user->discordAvatarUrl() }}" alt="">
+                    <div class="who">
+                        <strong>{{ $user->discord_username }}</strong>
+                        @if ($user->discord_member)
+                            <span class="badge badge-success">In the Discord server</span>
+                        @else
+                            <span>Linked, not in the Discord server yet</span>
+                        @endif
+                    </div>
+                    <div class="actions">
+                        @unless ($user->discord_member)
+                            <a href="{{ route('profile.discord.join') }}" class="btn btn-discord btn-sm">Join the server</a>
+                        @endunless
+                        <form method="POST" action="{{ route('profile.discord.unlink') }}"
+                              onsubmit="return confirm('Unlink your Discord account?{{ $user->discord_member ? ' You will also be removed from the Discord server.' : '' }}')">
+                            @csrf
+                            <button type="submit" class="btn btn-danger btn-sm">Unlink</button>
+                        </form>
+                    </div>
+                @else
+                    <div class="who">
+                        <strong>No Discord account linked</strong>
+                        <span>You will be asked to approve the link on Discord.</span>
+                    </div>
+                    <div class="actions">
+                        <a href="{{ route('profile.discord.link') }}" class="btn btn-discord btn-sm">Link Discord</a>
+                    </div>
+                @endif
+            </div>
+        </div>
+    </section>
+
+    <form method="POST" action="{{ route('profile.update') }}">
+        @csrf
+        @method('PUT')
+
+        <section class="card" id="display">
+            <div class="card-head">
+                <h2>Display name</h2>
+                <p>How your name appears on OzBays, OzServer, OzPAX and as your Discord nickname.</p>
+            </div>
+            <div class="card-body">
+                <div class="field" style="margin-bottom:0">
+                    <label for="name_format">Name format</label>
+                    <select id="name_format" name="name_format">
+                        @foreach ($nameFormats as $value => $example)
+                            <option value="{{ $value }}" @selected((int) old('name_format', $preferences->name_format) === $value)>{{ $example }}</option>
+                        @endforeach
+                    </select>
+                    <p class="help">Choose the CID only option to keep your name private.</p>
+                    @error('name_format') <p class="field-error">{{ $message }}</p> @enderror
+                </div>
+            </div>
+        </section>
+
+        @foreach ($sections as $id => $section)
+            <section class="card" id="{{ $id }}">
+                <div class="card-head">
+                    <h2>{{ $section['title'] }}</h2>
+                    <p>{{ $section['intro'] }}</p>
+                </div>
+                <div class="card-body">
+                    @foreach ($section['toggles'] as $item)
+                        <div class="toggle-row">
+                            <div>
+                                <strong id="{{ $item['name'] }}-label">{{ $item['label'] }}</strong>
+                                <span class="desc">{{ $item['description'] }}</span>
+                                @error($item['name']) <p class="field-error">{{ $message }}</p> @enderror
+                            </div>
+                            <label class="switch">
+                                <input type="hidden" name="{{ $item['name'] }}" value="0">
+                                <input type="checkbox" name="{{ $item['name'] }}" value="1"
+                                       aria-labelledby="{{ $item['name'] }}-label"
+                                       @checked((bool) old($item['name'], $item['value']))>
+                                <span></span>
+                            </label>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        @endforeach
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save changes</button>
+        </div>
+    </form>
+@endsection
