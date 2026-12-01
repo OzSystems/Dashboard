@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\RoleOrder;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -17,7 +18,8 @@ use Throwable;
 /**
  * Copies accounts from the OzBays database into OzSystems: users, their preferences, roles, permissions and
  * role assignments. Safe to re-run - existing rows are updated in place (matched by CID, and roles/permissions
- * by name), and nothing in OzBays is changed.
+ * by name), and nothing in OzBays is changed. Meant for the cutover: a later re-run overwrites profile changes
+ * made in OzSystems since, and gives back OzBays roles that were removed here.
  */
 #[Signature('ozsystems:import-ozbays
     {--connection=ozbays : Database connection to read OzBays from}
@@ -66,9 +68,17 @@ class ImportOzBaysUsers extends Command
 
         DB::transaction(function () use ($users, $preferences, $roles, $permissions, $rolePermissions, $userRoles, $userPermissions) {
             // Roles and permissions are matched by name, as ids can differ between the two databases
-            $roleIds = $roles->mapWithKeys(fn ($role) => [
-                $role->id => Role::firstOrCreate(['name' => $role->name, 'guard_name' => $role->guard_name])->id,
-            ]);
+            $newRoleIds = [];
+            $roleIds = $roles->mapWithKeys(function ($role) use (&$newRoleIds) {
+                $local = Role::firstOrCreate(['name' => $role->name, 'guard_name' => $role->guard_name]);
+
+                if ($local->wasRecentlyCreated) {
+                    $newRoleIds[$role->id] = true;
+                    RoleOrder::add($local);
+                }
+
+                return [$role->id => $local->id];
+            });
             $permissionIds = $permissions->mapWithKeys(fn ($permission) => [
                 $permission->id => Permission::firstOrCreate(['name' => $permission->name, 'guard_name' => $permission->guard_name])->id,
             ]);
@@ -82,8 +92,9 @@ class ImportOzBaysUsers extends Command
                 DB::table('user_preferences')->upsert($rows, ['user_id']);
             }
 
+            // Roles OzSystems already has keep their own attributes, as those are managed on the website
             DB::table('role_has_permissions')->insertOrIgnore($rolePermissions
-                ->filter(fn ($row) => isset($roleIds[$row->role_id], $permissionIds[$row->permission_id]))
+                ->filter(fn ($row) => isset($newRoleIds[$row->role_id], $permissionIds[$row->permission_id]))
                 ->map(fn ($row) => ['role_id' => $roleIds[$row->role_id], 'permission_id' => $permissionIds[$row->permission_id]])
                 ->all());
 
@@ -124,6 +135,9 @@ class ImportOzBaysUsers extends Command
             Schema::connection($source->getName())->getColumnListing($sourceTable),
             Schema::getColumnListing($localTable),
         ));
+
+        // Sign-in tokens belong to one site only
+        $columns = array_values(array_diff($columns, ['remember_token']));
 
         return $source->table($sourceTable)->select($columns)->get()->map(fn ($row) => (array) $row);
     }

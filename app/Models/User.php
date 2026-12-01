@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -21,6 +22,12 @@ class User extends Authenticatable
 
     /** Role every new account starts with. */
     public const DEFAULT_ROLE = 'Pilot';
+
+    /** Always has every attribute. */
+    public const LEAD_ROLE = 'Lead Developer';
+
+    /** Roles the sites refer to by name, so they cannot be renamed or deleted. */
+    public const BUILT_IN_ROLES = [self::LEAD_ROLE, 'Maintainer', 'Contributor', 'Developer', self::DEFAULT_ROLE];
 
     /**
      * The id is the VATSIM CID, not an auto-increment. Without this, creating a user overwrites the id with the
@@ -56,6 +63,8 @@ class User extends Authenticatable
             'display_cid_only' => 'boolean',
             'discord_member' => 'boolean',
             'last_seen' => 'datetime',
+            'suspended_at' => 'datetime',
+            'sessions_valid_from' => 'datetime',
         ];
     }
 
@@ -141,7 +150,33 @@ class User extends Authenticatable
         return $preferences;
     }
 
-    /** The member's most senior role (lowest role id), giving them the default role if they have none. */
+    /** @return Collection<int, Role> most senior first */
+    public function sortedRoles(): Collection
+    {
+        return $this->roles->sortBy([['position', 'asc'], ['id', 'asc']])->values();
+    }
+
+    public function isActive(): bool
+    {
+        return ! $this->deleted && $this->suspended_at === null;
+    }
+
+    public function isLeadDeveloper(): bool
+    {
+        return $this->hasRole(self::LEAD_ROLE);
+    }
+
+    /** Nobody can hand out or edit a role that is more powerful than they are. */
+    public function canManageRole(Role $role): bool
+    {
+        if ($role->name === self::LEAD_ROLE) {
+            return $this->isLeadDeveloper();
+        }
+
+        return $role->permissions->every(fn ($permission) => $this->can($permission->name));
+    }
+
+    /** The member's most senior role (the order is set on the Roles page), giving them the default role if they have none. */
     public function highestRole(): ?Role
     {
         if ($this->roles->isEmpty() && Role::where('name', self::DEFAULT_ROLE)->exists()) {
@@ -149,6 +184,6 @@ class User extends Authenticatable
             $this->load('roles');
         }
 
-        return $this->roles->sortBy('id')->first();
+        return $this->sortedRoles()->first();
     }
 }

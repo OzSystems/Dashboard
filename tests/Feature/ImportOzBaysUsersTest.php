@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +16,6 @@ class ImportOzBaysUsersTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->seed(RolesAndPermissionsSeeder::class);
 
         // A stand-in OzBays database with its own schema (including a column OzSystems does not have)
         config(['database.connections.ozbays' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);

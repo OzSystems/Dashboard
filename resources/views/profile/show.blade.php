@@ -20,23 +20,23 @@
             'intro' => 'Choose which emails we can send to '.($user->email ?: 'you').'.',
             'toggles' => [
                 $toggle('gdpr_subscribed_emails', 'Newsletters & announcements', 'Occasional updates about the Oz projects.', $user->gdpr_subscribed_emails),
-                $toggle('email_feedback', 'Feedback replies', 'An email when someone replies to feedback you sent.', $preferences->email_feedback),
+                $toggle('email_feedback', 'Feedback emails', 'Emails from OzBays asking about your experience, at most once a month.', $preferences->email_feedback),
             ],
         ],
-        'discord-notifications' => [
-            'title' => 'Discord notifications',
-            'intro' => 'Opt in to the Discord roles that ping you. These apply once you have joined the server.',
+        'news' => [
+            'title' => 'News and announcements',
+            'intro' => 'If you have linked Discord, each of these also controls a Discord role.',
             'toggles' => [
-                $toggle('news_general', 'General announcements', 'Important news across all projects.', $preferences->news_general),
-                $toggle('news_notifications', 'News articles', 'A ping whenever a new article is published.', $preferences->news_notifications),
-                $toggle('ozbays_updates', 'OzBays updates', 'Release notes and changes to OzBays.', $preferences->ozbays_updates),
+                $toggle('news_general', 'General announcements', 'General OzBays announcements.', $preferences->news_general),
+                $toggle('news_notifications', 'News articles', 'A notification in your OzBays bell menu whenever a news article is published.', $preferences->news_notifications),
+                $toggle('ozbays_updates', 'OzBays updates', 'Changes to the OzBays site and its features.', $preferences->ozbays_updates),
             ],
         ],
         'ozbays' => [
             'title' => 'OzBays',
             'intro' => 'Settings used by OzBays.',
             'toggles' => [
-                $toggle('hoppie_usage', 'Send bay assignments over Hoppie', 'Receive your assigned bay as a CPDLC message via the Hoppie network.', $preferences->hoppie_usage),
+                $toggle('hoppie_usage', 'Use the Hoppie network', 'OzBays messages you over Hoppie while you are connected to VATSIM. Your aircraft must be connected to Hoppie too.', $preferences->hoppie_usage),
             ],
         ],
     ];
@@ -56,7 +56,7 @@
                 @if ($role)
                     <span class="badge">{{ $role->name }}</span>
                 @endif
-                @foreach ($user->roles->where('id', '!=', $role?->id) as $otherRole)
+                @foreach ($user->sortedRoles()->where('id', '!=', $role?->id) as $otherRole)
                     <span class="badge badge-muted">{{ $otherRole->name }}</span>
                 @endforeach
             </div>
@@ -135,7 +135,7 @@
                             <option value="{{ $value }}" @selected((int) old('name_format', $preferences->name_format) === $value)>{{ $example }}</option>
                         @endforeach
                     </select>
-                    <p class="help">Choose the CID only option to keep your name private.</p>
+                    <p class="help">Your VATSIM Code of Conduct name format. Choose your CID on its own to keep your name private.</p>
                     @error('name_format') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
             </div>
@@ -172,4 +172,17 @@
             <button type="submit" class="btn btn-primary">Save changes</button>
         </div>
     </form>
+
+    <section class="card" id="sessions" style="margin-top:1.25rem">
+        <div class="card-body discord-account">
+            <div class="who">
+                <strong>Sign out everywhere</strong>
+                <span>Ends every session on OzSystems, and on the other sites within a few minutes.</span>
+            </div>
+            <form method="POST" action="{{ route('logout.everywhere') }}">
+                @csrf
+                <button type="submit" class="btn btn-danger btn-sm">Sign out everywhere</button>
+            </form>
+        </div>
+    </section>
 @endsection

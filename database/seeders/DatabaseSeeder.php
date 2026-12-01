@@ -8,6 +8,6 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(RolesAndPermissionsSeeder::class);
+        // Roles and attributes are made by migrations, so re-seeding can never undo changes made on the website
     }
 }

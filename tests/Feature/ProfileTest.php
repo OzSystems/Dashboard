@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -26,7 +25,6 @@ class ProfileTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(RolesAndPermissionsSeeder::class);
         config(['discord.api' => 'https://discord.test/api', 'discord.guild_id' => 'guild']);
     }
 

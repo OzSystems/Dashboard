@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -16,7 +15,6 @@ class AuthTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(RolesAndPermissionsSeeder::class);
         config(['connect.endpoint' => 'https://connect.test', 'discord.api' => 'https://discord.test/api']);
     }
 
@@ -24,6 +22,13 @@ class AuthTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('OzBays')->assertSee('OzServer')->assertSee('OzPAX');
         $this->get('/login')->assertOk()->assertSee('Sign in with VATSIM');
+    }
+
+    public function test_the_privacy_policy_is_public_and_linked(): void
+    {
+        $this->get('/policy/privacy')->assertOk()->assertSee('Privacy Policy')->assertSee('@joshuam02');
+        $this->get('/login')->assertSee('/policy/privacy');
+        $this->get('/')->assertSee('/policy/privacy');
     }
 
     public function test_guests_are_sent_to_login_from_profile(): void

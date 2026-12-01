@@ -4,8 +4,8 @@
     <section class="hero">
         <div>
             <span class="eyebrow">Account Hub</span>
-            <h1>One account for <span class="accent">every Oz project.</span></h1>
-            <p>Sign in once with VATSIM and use the same profile, roles and Discord link across OzBays, OzServer and OzPAX.</p>
+            <h1>One account for <span class="accent">every OzSystems project.</span></h1>
+            <p>Sign in once with VATSIM and use the same profile, roles and settings across all OzSystems projects.</p>
 
             <div class="hero-actions">
                 @auth
@@ -13,7 +13,6 @@
                 @else
                     <a href="{{ route('login') }}" class="btn btn-primary">Sign in with VATSIM</a>
                 @endauth
-                <a href="#projects" class="btn btn-ghost">See the projects</a>
             </div>
         </div>
         <div class="hero-mark" aria-hidden="true">
@@ -22,8 +21,7 @@
     </section>
 
     <div class="section-title" id="projects">
-        <h2>Projects</h2>
-        <span>All signed in through OzSystems</span>
+        <h2>OzSystem Projects</h2>
     </div>
 
     <section class="projects" aria-label="Projects">

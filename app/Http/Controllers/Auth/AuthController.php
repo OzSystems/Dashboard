@@ -99,8 +99,23 @@ class AuthController extends Controller
         return redirect()->route('home')->with('success', 'You have been signed out.');
     }
 
+    /** Ends every session, here and (at their next sync) on every site. */
+    public function logoutEverywhere(Request $request): RedirectResponse
+    {
+        $request->user()->forceFill([
+            'sessions_valid_from' => now(),
+            'remember_token' => Str::random(60),
+        ])->save();
+
+        return $this->logout($request)->with('success', 'You have been signed out everywhere. Other sites follow within a few minutes.');
+    }
+
     private function signIn(Request $request, User $user): RedirectResponse
     {
+        if (! $user->isActive()) {
+            return redirect()->route('login')->with('error', 'Your account has been suspended.');
+        }
+
         Auth::login($user, true);
         $request->session()->regenerate();
 

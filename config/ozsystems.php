@@ -1,14 +1,19 @@
 <?php
 
-// The sites that sign in through OzSystems, shown on the homepage
 return [
+    // The user_preferences each connected site is sent, by the site's key
+    'site_settings' => [
+        'ozbays' => ['hoppie_usage', 'news_notifications'],
+    ],
+
+    // Shown on the homepage
     'projects' => [
         'ozbays' => [
             'name' => 'OzBays',
             'tagline' => 'Live bay allocation',
             'description' => 'Automatic gate and bay assignments for VATSIM flights into Australian and Oceania airports, with a live map and airport boards.',
             'url' => env('OZBAYS_URL'),
-            'logo' => null,
+            'logo' => 'img/projects/ozbays.png',
             'accent' => '#ffd400',
         ],
         'ozserver' => [

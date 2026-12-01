@@ -96,6 +96,40 @@ class Discord
         }
     }
 
+    /**
+     * Everyone in the guild, fetched 1000 at a time.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function guildMembers(): array
+    {
+        $members = [];
+        $after = '0';
+
+        do {
+            $page = $this->bot()->get(config('discord.api').'/guilds/'.config('discord.guild_id').'/members', [
+                'limit' => 1000,
+                'after' => $after,
+            ])->throw()->json();
+
+            $members = array_merge($members, $page);
+            $after = $page === [] ? $after : end($page)['user']['id'];
+        } while (count($page) === 1000);
+
+        return $members;
+    }
+
+    /** @param array<int, string> $roles every Discord role they should have */
+    public function updateGuildMember(string $discordUserId, string $nickname, array $roles): void
+    {
+        $this->bot()->patch($this->guildMemberUrl($discordUserId), ['nick' => $nickname, 'roles' => $roles])->throw();
+    }
+
+    public function sendMessage(string $channelId, string $message): void
+    {
+        $this->bot()->post(config('discord.api').'/channels/'.$channelId.'/messages', ['content' => $message])->throw();
+    }
+
     private function bot()
     {
         return Http::acceptJson()->withHeaders(['Authorization' => 'Bot '.config('discord.bot_token')]);

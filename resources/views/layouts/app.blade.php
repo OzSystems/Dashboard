@@ -34,6 +34,15 @@
 
                 @auth
                     <a href="{{ route('profile.show') }}" class="{{ request()->routeIs('profile.*') ? 'active' : '' }}">Profile</a>
+                    @can('view users')
+                        <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'active' : '' }}">Users</a>
+                    @endcan
+                    @can('manage sites')
+                        <a href="{{ route('admin.sites.index') }}" class="{{ request()->routeIs('admin.sites.*') ? 'active' : '' }}">Sites</a>
+                    @endcan
+                    @can('manage roles')
+                        <a href="{{ route('admin.roles.index') }}" class="{{ request()->routeIs('admin.roles.*') ? 'active' : '' }}">Roles</a>
+                    @endcan
                     <div class="nav-user">
                         @if (auth()->user()->discordAvatarUrl())
                             <img class="avatar" src="{{ auth()->user()->discordAvatarUrl() }}" alt="">
@@ -70,7 +79,7 @@
                 <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
                 &copy; {{ date('Y') }} OzSystems
             </span>
-            <span>Not affiliated with or endorsed by VATSIM.</span>
+            <span><a href="{{ route('privacy.policy') }}">Privacy Policy</a> &middot; Not affiliated with or endorsed by VATSIM.</span>
         </div>
     </footer>
 </body>

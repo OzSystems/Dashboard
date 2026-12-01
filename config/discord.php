@@ -17,4 +17,35 @@ return [
     'member_role' => env('DISCORD_MEMBER_ROLE', '1454245409169080512'),
 
     'api' => 'https://discord.com/api/v10',
+
+    /*
+     * Hourly sync of Discord roles and nicknames from accounts here (php artisan discord:sync-roles).
+     * The Discord role for each OzSystems role is set on the website, under Roles.
+     */
+    'sync' => [
+        // Keep off anywhere that does not hold the full, live set of accounts
+        'enabled' => env('DISCORD_SYNC_ENABLED', false),
+
+        // Stop if more members than this would newly be marked as not linked - accounts are probably missing
+        'max_newly_unlinked' => env('DISCORD_SYNC_MAX_NEWLY_UNLINKED', 10),
+
+        // Channel for the summary message (blank for none)
+        'log_channel' => env('DISCORD_LOG_CHANNEL'),
+
+        // Opt-in news roles, by the user_preferences column that turns them on
+        'news_roles' => [
+            'news_general' => '1528300580697669734',
+            'news_notifications' => '1528300788990869634',
+            'ozbays_updates' => '1528300646372081724',
+        ],
+
+        // Given to anyone in the server without a linked account
+        'unlinked_role' => '1528300889008373910',
+
+        // Never touched: Discord does not let bots edit the server owner, and the bot leaves itself alone
+        'excluded_ids' => [
+            '1448828624621928508', // bot
+            '200426385863344129', // server owner
+        ],
+    ],
 ];
