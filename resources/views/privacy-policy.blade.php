@@ -44,6 +44,7 @@
                 <li>Your roles, the access they give you, and whether your account is suspended</li>
                 <li>When your account was made, when you last signed in or used OzSystems, and when you first and last signed in to each connected site</li>
                 <li>Your IP address and browser type, with your sign-in session</li>
+                <li>Which of our emails were sent to you</li>
                 <li>Log entries for sign-ins to connected sites, and for changes staff make to accounts</li>
             </ul>
             <p>We never see or store your VATSIM or Discord password.</p>
@@ -55,7 +56,7 @@
                 <li>To decide what you can do on each site, from your roles</li>
                 <li>To apply your settings on connected sites</li>
                 <li>To set your nickname and roles in our Discord server, if you have linked Discord</li>
-                <li>To email you, within the preferences on your profile</li>
+                <li>To email you announcements if you have turned them on, and essential notices about your account or our services</li>
                 <li>To keep accounts secure, including suspending them and signing them out everywhere</li>
             </ul>
 

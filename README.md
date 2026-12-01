@@ -87,6 +87,11 @@ client ID and secret in that site's `.env`.
 
 Sites are sent display names, roles, and only their own attributes and settings. They are never sent emails.
 
+## Emails
+
+People with the `send emails` attribute can write to everyone or to selected roles. Set the `MAIL_*` settings in `.env`
+first. Emails are queued and sent by the scheduler, at up to `EMAILS_PER_MINUTE`.
+
 ## Discord sync
 
 Anyone in the Discord server without a linked account here is marked as not linked and loses their managed roles, so

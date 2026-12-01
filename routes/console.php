@@ -10,3 +10,6 @@ Schedule::command('discord:sync-roles')
 
 // Clear out used sign-in codes and tokens
 Schedule::command('passport:purge')->daily();
+
+// Sends queued emails, so that no separate worker has to be kept running
+Schedule::command('queue:work --stop-when-empty --max-time=55')->everyMinute()->withoutOverlapping(5);
