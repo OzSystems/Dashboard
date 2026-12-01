@@ -37,6 +37,9 @@
                     @can('view users')
                         <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'active' : '' }}">Users</a>
                     @endcan
+                    @can('send emails')
+                        <a href="{{ route('admin.emails.index') }}" class="{{ request()->routeIs('admin.emails.*') ? 'active' : '' }}">Emails</a>
+                    @endcan
                     @can('manage sites')
                         <a href="{{ route('admin.sites.index') }}" class="{{ request()->routeIs('admin.sites.*') ? 'active' : '' }}">Sites</a>
                     @endcan

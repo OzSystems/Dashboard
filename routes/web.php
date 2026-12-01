@@ -1,12 +1,15 @@
 <?php
 
+use App\Http\Controllers\Admin\EmailController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SiteController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\DiscordController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\RequirePkce;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
 use Laravel\Passport\Http\Controllers\AccessTokenController;
 use Laravel\Passport\Http\Controllers\AuthorizationController;
@@ -48,6 +51,12 @@ Route::prefix('profile')->middleware('auth')->group(function () {
     Route::post('/discord/unlink', [DiscordController::class, 'unlink'])->name('profile.discord.unlink');
 });
 
+// From the link in an email. Mail apps can unsubscribe by themselves, so the signature stands in for the CSRF token
+Route::prefix('email/unsubscribe/{user}')->middleware('signed')->group(function () {
+    Route::get('/', [UnsubscribeController::class, 'show'])->name('email.unsubscribe');
+    Route::post('/', [UnsubscribeController::class, 'store'])->withoutMiddleware(PreventRequestForgery::class);
+});
+
 // Administration
 Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::get('/users', [UserController::class, 'index'])->middleware('can:view users')->name('users.index');
@@ -61,6 +70,13 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
     Route::middleware('can:suspend users')->group(function () {
         Route::post('/users/{user}/suspend', [UserController::class, 'suspend'])->name('users.suspend');
         Route::post('/users/{user}/unsuspend', [UserController::class, 'unsuspend'])->name('users.unsuspend');
+    });
+
+    Route::middleware('can:send emails')->group(function () {
+        Route::resource('emails', EmailController::class)->except('show');
+        Route::get('/emails/{email}/preview', [EmailController::class, 'preview'])->name('emails.preview');
+        Route::post('/emails/{email}/test', [EmailController::class, 'test'])->middleware('throttle:10,1,email-test')->name('emails.test');
+        Route::post('/emails/{email}/send', [EmailController::class, 'send'])->name('emails.send');
     });
 
     Route::resource('sites', SiteController::class)->except('show', 'destroy')->middleware('can:manage sites');

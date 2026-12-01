@@ -6,6 +6,9 @@ return [
         'ozbays' => ['hoppie_usage', 'news_notifications'],
     ],
 
+    // Below whatever the mail provider allows
+    'emails_per_minute' => env('EMAILS_PER_MINUTE', 30),
+
     // Shown on the homepage
     'projects' => [
         'ozbays' => [

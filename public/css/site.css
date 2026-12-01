@@ -382,3 +382,8 @@ code.secret {
 .prose ul { margin: 0 0 1rem; padding-left: 1.25rem; }
 .prose li { margin-bottom: .3rem; }
 .prose strong { color: var(--paper); }
+
+.choices { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.choices label { display: flex; align-items: center; gap: .5rem; font-weight: 600; cursor: pointer; }
+.choices input { width: 18px; height: 18px; accent-color: var(--teal); }
+.card-body:has(input[value="all"]:checked) .role-choices { display: none; }
