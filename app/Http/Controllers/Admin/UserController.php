@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+use Spatie\Permission\Models\Role;
+
+class UserController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $search = trim((string) $request->query('search'));
+        $roleId = (int) $request->query('role');
+
+        $users = User::with('roles', 'userPreferences')
+            ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
+                ->where('id', 'like', "{$search}%")
+                ->orWhereRaw("concat(coalesce(fname, ''), ' ', coalesce(lname, '')) like ?", ["%{$search}%"])
+                ->orWhere('discord_username', 'like', "%{$search}%")))
+            ->when($roleId, fn ($query) => $query->whereHas('roles', fn ($query) => $query->where('roles.id', $roleId)))
+            ->orderByDesc('last_seen')
+            ->orderBy('id')
+            ->paginate(50)
+            ->withQueryString();
+
+        return view('admin.users.index', [
+            'users' => $users,
+            'roles' => Role::orderBy('position')->orderBy('id')->get(),
+            'search' => $search,
+            'roleId' => $roleId,
+        ]);
+    }
+
+    public function show(Request $request, User $user): View
+    {
+        $user->load('roles.permissions', 'userPreferences');
+
+        return view('admin.users.show', [
+            'user' => $user,
+            'assignableRoles' => Role::with('permissions')->whereNotIn('id', $user->roles->pluck('id'))->orderBy('position')->orderBy('id')->get()
+                ->filter(fn (Role $role) => $request->user()->canManageRole($role)),
+        ]);
+    }
+
+    public function suspend(Request $request, User $user): RedirectResponse
+    {
+        $this->authorizeSuspending($request, $user);
+
+        $user->forceFill(['suspended_at' => now(), 'sessions_valid_from' => now(), 'remember_token' => Str::random(60)])->save();
+        Log::info("{$user->id} suspended by {$request->user()->id}");
+
+        return back()->with('success', "{$user->fullName('FL')} suspended. Other sites follow within a few minutes.");
+    }
+
+    public function unsuspend(Request $request, User $user): RedirectResponse
+    {
+        $this->authorizeSuspending($request, $user);
+
+        $user->forceFill(['suspended_at' => null])->save();
+        Log::info("{$user->id} unsuspended by {$request->user()->id}");
+
+        return back()->with('success', "{$user->fullName('FL')} is no longer suspended.");
+    }
+
+    /** Not yourself, and nobody more powerful than you. */
+    private function authorizeSuspending(Request $request, User $user): void
+    {
+        abort_if($user->is($request->user()), 403);
+        abort_unless($user->roles->every(fn (Role $role) => $request->user()->canManageRole($role)), 403);
+    }
+
+    public function assignRole(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate(['role' => 'required|integer|exists:roles,id']);
+        $role = Role::findOrFail($data['role']);
+
+        abort_unless($request->user()->canManageRole($role), 403);
+
+        $user->assignRole($role);
+        Log::info("Role {$role->name} given to {$user->id} by {$request->user()->id}");
+
+        return back()->with('success', "{$role->name} given to {$user->fullName('FL')}.");
+    }
+
+    public function removeRole(Request $request, User $user, Role $role): RedirectResponse
+    {
+        abort_unless($request->user()->canManageRole($role), 403);
+
+        if ($role->name === User::LEAD_ROLE && User::role($role)->whereKeyNot($user->id)->doesntExist()) {
+            return back()->with('error', 'There has to be at least one Lead Developer.');
+        }
+
+        $user->removeRole($role);
+        Log::info("Role {$role->name} removed from {$user->id} by {$request->user()->id}");
+
+        return back()->with('success', "{$role->name} removed from {$user->fullName('FL')}.");
+    }
+}

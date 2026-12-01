@@ -64,6 +64,20 @@ return [
             ]) : [],
         ],
 
+        // The OzBays database - read only, used by `php artisan ozsystems:import-ozbays` to bring its users across
+        'ozbays' => [
+            'driver' => 'mysql',
+            'host' => env('OZBAYS_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('OZBAYS_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('OZBAYS_DB_DATABASE', 'ozbays'),
+            'username' => env('OZBAYS_DB_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('OZBAYS_DB_PASSWORD', env('DB_PASSWORD', '')),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
