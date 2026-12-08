@@ -51,6 +51,11 @@ class User extends Authenticatable
         'last_seen',
     ];
 
+    /** New accounts start with emails turned on, as the database does. */
+    protected $attributes = [
+        'gdpr_subscribed_emails' => 1,
+    ];
+
     protected $hidden = [
         'remember_token',
     ];

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,9 @@ use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
+    /** Stand-in addresses OzBays gave people whose email VATSIM did not share. Not theirs, so never copied. */
+    private const PLACEHOLDER_EMAILS = ['no-reply@ganderoceanic.ca'];
+
     public function index(Request $request): View
     {
         $search = trim((string) $request->query('search'));
@@ -35,6 +39,34 @@ class UserController extends Controller
             'search' => $search,
             'roleId' => $roleId,
         ]);
+    }
+
+    /**
+     * Addresses for the Lead Developer to paste into an email app: everyone with emails turned on, or with
+     * ?who=all, every active account - for things people need to know, such as changes to the privacy policy.
+     */
+    public function emails(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->isLeadDeveloper(), 403);
+        $all = $request->validate(['who' => 'required|in:subscribed,all'])['who'] === 'all';
+
+        $emails = User::query()
+            ->where('deleted', false)
+            ->whereNull('suspended_at')
+            ->unless($all, fn ($query) => $query->where('gdpr_subscribed_emails', '>', 0))
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->whereNotIn('email', self::PLACEHOLDER_EMAILS)
+            ->orderBy('id')
+            ->pluck('email')
+            ->map(fn (string $email) => trim($email))
+            ->filter(fn (string $email) => filter_var($email, FILTER_VALIDATE_EMAIL) !== false)
+            ->unique(fn (string $email) => strtolower($email))
+            ->values();
+
+        Log::info("{$emails->count()} email addresses (".($all ? 'all users' : 'emails on').") copied by {$request->user()->id}");
+
+        return response()->json(['emails' => $emails])->header('Cache-Control', 'no-store');
     }
 
     public function show(Request $request, User $user): View

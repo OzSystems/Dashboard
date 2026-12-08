@@ -8,6 +8,17 @@
             <h1>Users</h1>
             <p>{{ $users->total() }} {{ Str::plural('account', $users->total()) }}{{ $search !== '' || $roleId ? ' found' : '' }}, most recently seen first.</p>
         </div>
+        @if (auth()->user()->isLeadDeveloper())
+            <div class="copy-emails">
+                <div class="copy-emails-buttons">
+                    <button type="button" class="btn btn-ghost" data-copy-emails="{{ route('admin.users.emails', ['who' => 'subscribed']) }}"
+                        data-confirm="Copy the email addresses of everyone who has emails turned on?">Copy emails (emails on)</button>
+                    <button type="button" class="btn btn-ghost" data-copy-emails="{{ route('admin.users.emails', ['who' => 'all']) }}"
+                        data-confirm="Copy the email addresses of ALL users, including people who have turned emails off?&#10;&#10;Only use these for things everyone needs to know, such as changes to their account or the privacy policy.">Copy all emails</button>
+                </div>
+                <textarea id="copied-emails" class="copied-emails" rows="4" readonly hidden aria-label="Email addresses"></textarea>
+            </div>
+        @endif
     </div>
 
     <form method="GET" class="filters" role="search">
@@ -61,5 +72,9 @@
             <span>Page {{ $users->currentPage() }} of {{ $users->lastPage() }}</span>
             <span>@if ($users->nextPageUrl()) <a href="{{ $users->nextPageUrl() }}">Next &rarr;</a> @endif</span>
         </nav>
+    @endif
+
+    @if (auth()->user()->isLeadDeveloper())
+        <script src="{{ asset('js/copy-emails.js') }}?v={{ @filemtime(public_path('js/copy-emails.js')) }}"></script>
     @endif
 @endsection

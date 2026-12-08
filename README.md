@@ -89,8 +89,8 @@ Sites are sent display names, roles, and only their own attributes and settings.
 
 ## Emails
 
-People with the `send emails` attribute can write to everyone or to selected roles. Set the `MAIL_*` settings in `.env`
-first. Emails are queued and sent by the scheduler, at up to `EMAILS_PER_MINUTE`.
+OzSystems does not send emails itself. On the Users page, the Lead Developer can copy the addresses of everyone who has
+turned emails on, to paste into the Bcc of an email in their own email app.
 
 ## Discord sync
 
