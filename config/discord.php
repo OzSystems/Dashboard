@@ -48,4 +48,16 @@ return [
             '200426385863344129', // server owner
         ],
     ],
+
+    /*
+     * The weekly ATC roundup (php artisan discord:atc-roundup), Sundays at 18:00 Sydney time: the week's
+     * coverage from the OzServer API, sent to each recipient as a direct message from the bot. Off until
+     * OZSERVER_STATS_TOKEN - a division key made in the OzServer console (Divisions) - is set.
+     */
+    'roundup' => [
+        'api_url' => env('OZSERVER_API_URL', 'https://api.ozserver.org'),
+        'token' => env('OZSERVER_STATS_TOKEN'),
+        'division' => env('OZSERVER_ROUNDUP_DIVISION', 'PAC'),
+        'recipients' => array_filter(array_map('trim', explode(',', (string) env('DISCORD_ROUNDUP_RECIPIENTS', '200426385863344129')))),
+    ],
 ];
