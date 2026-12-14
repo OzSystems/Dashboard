@@ -14,7 +14,7 @@ class OzServerAttributesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const CONSOLE = ['edit division info', 'send console messages', 'view console'];
+    private const CONSOLE = ['edit division info', 'send console messages', 'view all event controllers', 'view console'];
 
     public function test_the_console_attributes_belong_to_ozserver_and_developers_keep_their_access(): void
     {
