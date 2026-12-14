@@ -12,7 +12,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Attributes::add('view all event controllers', 'OzServer', 'See every controller connected during an event or a stretch of time, by name, in the console', ['Lead Developer', 'Developer']);
+        Attributes::add('view all event controllers', 'OzServer', 'See every controller connected during an event, by name, with their connection times, on the OzServer event records', ['Lead Developer', 'Developer']);
     }
 
     public function down(): void
