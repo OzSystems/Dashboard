@@ -57,7 +57,7 @@ class PilotRoundupTest extends TestCase
             ."Average flight **1h 29m** · Busiest day **Sat 12 Dec** (48 flights)\n"
             ."Domestic **280h 10m** · Inbound **20h 00m** · Outbound **18h 30m**\n\n### 🏆 Most flights\n", $sent);
         // Then the lists, in this order
-        $order = array_map(fn ($title) => mb_strpos($sent, $title), ['### 🏆 Most flights', '### 🏙️ Busiest major airports', '### 🌾 Busiest regional airports', '### 🔁 Busiest route pairs', '### 🛩️ Most flown aircraft', '### ✨ Highlights']);
+        $order = array_map(fn ($title) => mb_strpos($sent, $title), ['### 🏆 Most flights', '### 🏙️ Busiest major airports', '### 🏘️ Busiest regional airports', '### 🔁 Busiest route pairs', '### 🛩️ Most flown aircraft', '### ✨ Highlights']);
         $this->assertNotContains(false, $order);
         $this->assertSame($order, collect($order)->sort()->values()->all());
         $this->assertStringNotContainsString('### 🛫 Longest flights', $sent);
@@ -71,7 +71,7 @@ class PilotRoundupTest extends TestCase
         $this->assertStringNotContainsString('5️⃣', $sent);
         $this->assertStringContainsString("### 🏙️ Busiest major airports\n1️⃣ **YSSY** Sydney — 131 movements (64 dep · 67 arr)\n2️⃣ **YMML** Melbourne", $sent);
         $this->assertStringContainsString('4️⃣ **YPPH** Perth — 40 movements (21 dep · 19 arr)', $sent);
-        $this->assertStringContainsString("### 🌾 Busiest regional airports\n1️⃣ **YSCB** Canberra — 30 movements (15 dep · 15 arr)", $sent);
+        $this->assertStringContainsString("### 🏘️ Busiest regional airports\n1️⃣ **YSCB** Canberra — 30 movements (15 dep · 15 arr)", $sent);
         $this->assertStringContainsString("### 🔁 Busiest route pairs\n1️⃣ **YMML ↔ YSSY** — 41 flights · 26 pilots", $sent);
         $this->assertStringContainsString('4️⃣ **YMML ↔ YPAD** — 9 flights · 7 pilots', $sent);
         $this->assertStringContainsString('4️⃣ **E190** Embraer E190 — 11 flights · 14h 00m', $sent);

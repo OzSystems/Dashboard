@@ -76,7 +76,7 @@ class PilotRoundup
             .' — '.AtcRoundup::count((int) $a['movements'], 'movement')
             .(isset($a['departures'], $a['arrivals']) ? ' ('.self::n((int) $a['departures']).' dep · '.self::n((int) $a['arrivals']).' arr)' : '');
         $section('🏙️ Busiest major airports', $data['major_airports'] ?? [], $airport);
-        $section('🌾 Busiest regional airports', $data['regional_airports'] ?? [], $airport);
+        $section('🏘️ Busiest regional airports', $data['regional_airports'] ?? [], $airport);
         $section('🔁 Busiest route pairs', $data['top_route_pairs'] ?? [], fn (array $r) => '**'.AtcRoundup::plain((string) $r['a']).' ↔ '
             .AtcRoundup::plain((string) $r['b']).'** — '.AtcRoundup::count((int) $r['flights'], 'flight')
             .(isset($r['pilots']) ? ' · '.AtcRoundup::count((int) $r['pilots'], 'pilot') : ''));
