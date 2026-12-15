@@ -57,7 +57,7 @@ class PilotRoundupTest extends TestCase
             ."Average flight **1h 29m** · Busiest day **Sat 12 Dec** (48 flights)\n"
             ."Domestic **280h 10m** · Inbound **20h 00m** · Outbound **18h 30m**\n\n### 🏆 Most flights\n", $sent);
         // Then the lists, in this order
-        $order = array_map(fn ($title) => mb_strpos($sent, $title), ['### 🏆 Most flights', '### 📍 Busiest airports', '### 🗺️ Busiest routes', '### 🛩️ Most flown aircraft', '### ✨ Highlights']);
+        $order = array_map(fn ($title) => mb_strpos($sent, $title), ['### 🏆 Most flights', '### 🏙️ Busiest major airports', '### 🌾 Busiest regional airports', '### 🔁 Busiest route pairs', '### 🛩️ Most flown aircraft', '### ✨ Highlights']);
         $this->assertNotContains(false, $order);
         $this->assertSame($order, collect($order)->sort()->values()->all());
         $this->assertStringNotContainsString('### 🛫 Longest flights', $sent);
@@ -66,10 +66,17 @@ class PilotRoundupTest extends TestCase
         $this->assertStringContainsString("### 🏆 Most flights\n1️⃣ **Joshua M - 1342084** — 9 flights · 13h 40m", $sent);
         $this->assertStringContainsString('2️⃣ **1796796** — 6 flights · 11h 40m', $sent);
         $this->assertStringContainsString('🛫 Longest flight: **1,772 nm** on QFA1 YSSY → YPPH by Joshua M - 1342084', $sent);
-        $this->assertStringContainsString("### 🗺️ Busiest routes\n1️⃣ **YSSY → YMML** — 22 flights · 14 pilots", $sent);
+        // Four of each
+        $this->assertStringContainsString('4️⃣ **1000001** — 2 flights · 2h 20m', $sent);
+        $this->assertStringNotContainsString('5️⃣', $sent);
+        $this->assertStringContainsString("### 🏙️ Busiest major airports\n1️⃣ **YSSY** Sydney — 131 movements (64 dep · 67 arr)\n2️⃣ **YMML** Melbourne", $sent);
+        $this->assertStringContainsString('4️⃣ **YPPH** Perth — 40 movements (21 dep · 19 arr)', $sent);
+        $this->assertStringContainsString("### 🌾 Busiest regional airports\n1️⃣ **YSCB** Canberra — 30 movements (15 dep · 15 arr)", $sent);
+        $this->assertStringContainsString("### 🔁 Busiest route pairs\n1️⃣ **YMML ↔ YSSY** — 41 flights · 26 pilots", $sent);
+        $this->assertStringContainsString('4️⃣ **YMML ↔ YPAD** — 9 flights · 7 pilots', $sent);
+        $this->assertStringContainsString('4️⃣ **E190** Embraer E190 — 11 flights · 14h 00m', $sent);
         $this->assertStringContainsString("### 🛩️ Most flown aircraft\n1️⃣ **B738** Boeing 737-800 — 71 flights · 98h 20m", $sent);
         $this->assertStringContainsString('2️⃣ **A320** Airbus A320 — 40 flights · 61h 05m', $sent);
-        $this->assertStringContainsString("### 📍 Busiest airports\n1️⃣ **YSSY** Sydney — 131 movements (64 dep · 67 arr)", $sent);
 
         $this->assertStringContainsString('⏱️ Longest time aloft: **4h 10m** on QFA1 YSSY → YPPH by Joshua M - 1342084', $sent);
         $this->assertStringContainsString('🏢 Most flown airline: **QFA** — 61 flights by 19 pilots', $sent);
@@ -79,10 +86,32 @@ class PilotRoundupTest extends TestCase
         $this->assertStringNotContainsString('PAX', $sent);
         $this->assertStringNotContainsString('passenger', strtolower($sent));
         $this->assertStringNotContainsString('Mia Kowalski', $sent);
-        $this->assertStringNotContainsString('4️⃣', $sent);
         $this->assertStringNotContainsString('Hidden', $sent);
         $this->assertStringNotContainsString('<@', $sent);
         $this->assertLessThanOrEqual(2000, mb_strlen($sent));
+    }
+
+    public function test_four_of_each_become_three_when_long_names_would_not_fit(): void
+    {
+        $week = self::week();
+        foreach (['major_airports', 'regional_airports'] as $list) {
+            foreach ($week[$list] as $i => $airport) {
+                $week[$list][$i]['name'] = $airport['name'].' International Airport and Regional Aerodrome Terminal';
+            }
+        }
+        Http::fake([
+            'ozpax.test/*' => Http::response($week),
+            'discord.test/api/users/@me/channels' => Http::response(['id' => 'dm-1']),
+            'discord.test/api/channels/dm-1/messages' => Http::response(['id' => 'm-1']),
+        ]);
+
+        $this->artisan('discord:pilot-roundup')->assertSuccessful();
+
+        $sent = collect(Http::recorded())->map(fn ($pair) => $pair[0])
+            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/dm-1/messages'))['content'];
+        $this->assertLessThanOrEqual(2000, mb_strlen($sent));
+        $this->assertStringContainsString('3️⃣', $sent);
+        $this->assertStringNotContainsString('4️⃣', $sent);
     }
 
     public function test_a_quiet_week_says_so(): void
@@ -158,6 +187,27 @@ class PilotRoundupTest extends TestCase
                 ['type' => 'B738', 'name' => 'Boeing 737-800', 'flights' => 71, 'pilots' => 30, 'minutes' => 5900, 'passengers' => 2900],
                 ['type' => 'A320', 'name' => 'Airbus A320', 'flights' => 40, 'pilots' => 18, 'minutes' => 3665, 'passengers' => 1500],
                 ['type' => 'DH8D', 'name' => 'Dash 8 Q400', 'flights' => 18, 'pilots' => 7, 'minutes' => 1210, 'passengers' => 400],
+                ['type' => 'E190', 'name' => 'Embraer E190', 'flights' => 11, 'pilots' => 5, 'minutes' => 840, 'passengers' => 300],
+                ['type' => 'C172', 'name' => 'Cessna 172', 'flights' => 9, 'pilots' => 6, 'minutes' => 400, 'passengers' => 0],
+            ],
+            'major_airports' => [
+                ['icao' => 'YSSY', 'name' => 'Sydney', 'movements' => 131, 'departures' => 64, 'arrivals' => 67],
+                ['icao' => 'YMML', 'name' => 'Melbourne', 'movements' => 88, 'departures' => 45, 'arrivals' => 43],
+                ['icao' => 'YBBN', 'name' => 'Brisbane', 'movements' => 52, 'departures' => 27, 'arrivals' => 25],
+                ['icao' => 'YPPH', 'name' => 'Perth', 'movements' => 40, 'departures' => 21, 'arrivals' => 19],
+                ['icao' => 'YPAD', 'name' => 'Adelaide', 'movements' => 33, 'departures' => 16, 'arrivals' => 17],
+            ],
+            'regional_airports' => [
+                ['icao' => 'YSCB', 'name' => 'Canberra', 'movements' => 30, 'departures' => 15, 'arrivals' => 15],
+                ['icao' => 'YBCG', 'name' => 'Gold Coast', 'movements' => 24, 'departures' => 12, 'arrivals' => 12],
+                ['icao' => 'YMHB', 'name' => 'Hobart', 'movements' => 14, 'departures' => 7, 'arrivals' => 7],
+                ['icao' => 'YBTL', 'name' => 'Townsville', 'movements' => 8, 'departures' => 4, 'arrivals' => 4],
+            ],
+            'top_route_pairs' => [
+                ['a' => 'YMML', 'b' => 'YSSY', 'flights' => 41, 'a_to_b' => 22, 'b_to_a' => 19, 'pilots' => 26, 'distance_nm' => 383],
+                ['a' => 'YBBN', 'b' => 'YSSY', 'flights' => 21, 'a_to_b' => 12, 'b_to_a' => 9, 'pilots' => 15, 'distance_nm' => 405],
+                ['a' => 'YSCB', 'b' => 'YSSY', 'flights' => 12, 'a_to_b' => 6, 'b_to_a' => 6, 'pilots' => 8, 'distance_nm' => 127],
+                ['a' => 'YMML', 'b' => 'YPAD', 'flights' => 9, 'a_to_b' => 5, 'b_to_a' => 4, 'pilots' => 7, 'distance_nm' => 347],
             ],
             'top_airlines' => [['code' => 'QFA', 'flights' => 61, 'pilots' => 19], ['code' => 'VOZ', 'flights' => 44, 'pilots' => 15]],
             'most_airports' => ['cid' => 1796796, 'airports' => 8, 'flights' => 6],

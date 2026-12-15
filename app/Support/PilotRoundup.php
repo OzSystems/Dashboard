@@ -27,7 +27,7 @@ class PilotRoundup
      * @param  array<string, mixed>  $data  OzPAX's answer
      * @param  array<int, string|null>  $names  OzSystems' name for each CID that has an account (null: CID only)
      */
-    public static function message(array $data, array $names, CarbonInterface $from, CarbonInterface $to, int $top = 3): string
+    public static function message(array $data, array $names, CarbonInterface $from, CarbonInterface $to, int $top = 4): string
     {
         $network = (string) ($data['network'] ?? 'VATPAC');
         $lines = ['## ✈️ Pilot Weekly Roundup', '-# '.AtcRoundup::span($from, $to).' · '.$network];
@@ -71,12 +71,14 @@ class PilotRoundup
 
         $section('🏆 Most flights', $data['most_flights'] ?? [], fn (array $p) => '**'.AtcRoundup::who($p, $names).'** — '
             .AtcRoundup::count((int) $p['flights'], 'flight').' · '.AtcRoundup::duration((int) $p['minutes']));
-        $section('📍 Busiest airports', $data['top_airports'] ?? [], fn (array $a) => '**'.AtcRoundup::plain((string) $a['icao']).'**'
-            .(! empty($a['name']) ? ' '.AtcRoundup::plain((string) $a['name']) : '')
+        $airport = fn (array $a) => '**'.AtcRoundup::plain((string) $a['icao']).'**'
+            .(! empty($a['name']) && $a['name'] !== $a['icao'] ? ' '.AtcRoundup::plain((string) $a['name']) : '')
             .' — '.AtcRoundup::count((int) $a['movements'], 'movement')
-            .(isset($a['departures'], $a['arrivals']) ? ' ('.self::n((int) $a['departures']).' dep · '.self::n((int) $a['arrivals']).' arr)' : ''));
-        $section('🗺️ Busiest routes', $data['top_routes'] ?? [], fn (array $r) => '**'.self::route($r).'** — '
-            .AtcRoundup::count((int) $r['flights'], 'flight')
+            .(isset($a['departures'], $a['arrivals']) ? ' ('.self::n((int) $a['departures']).' dep · '.self::n((int) $a['arrivals']).' arr)' : '');
+        $section('🏙️ Busiest major airports', $data['major_airports'] ?? [], $airport);
+        $section('🌾 Busiest regional airports', $data['regional_airports'] ?? [], $airport);
+        $section('🔁 Busiest route pairs', $data['top_route_pairs'] ?? [], fn (array $r) => '**'.AtcRoundup::plain((string) $r['a']).' ↔ '
+            .AtcRoundup::plain((string) $r['b']).'** — '.AtcRoundup::count((int) $r['flights'], 'flight')
             .(isset($r['pilots']) ? ' · '.AtcRoundup::count((int) $r['pilots'], 'pilot') : ''));
         $section('🛩️ Most flown aircraft', $data['top_aircraft'] ?? [], fn (array $a) => '**'.AtcRoundup::plain((string) $a['type']).'**'
             .(! empty($a['name']) ? ' '.AtcRoundup::plain((string) $a['name']) : '')

@@ -41,9 +41,15 @@ class SendPilotRoundup extends Command
             return self::FAILURE;
         }
 
-        $message = PilotRoundup::message($data, $this->names($data), $from, $to);
-        // Sent as a markdown code block: the raw text, ready to copy and post in a channel.
-        $block = "```markdown\n{$message}\n```";
+        // Sent as a markdown code block: the raw text, ready to copy and post in a channel. Four of each, or
+        // three where long names would take four past what Discord allows.
+        $names = $this->names($data);
+        foreach ([4, 3] as $top) {
+            $block = "```markdown\n".PilotRoundup::message($data, $names, $from, $to, $top)."\n```";
+            if (mb_strlen($block) <= 2000) {
+                break;
+            }
+        }
         if (mb_strlen($block) > 2000) {
             $this->error('The message is longer than Discord allows (2000 characters).');
 
