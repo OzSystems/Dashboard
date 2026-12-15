@@ -31,6 +31,13 @@ class AuthTest extends TestCase
         $this->get('/')->assertSee('/policy/privacy');
     }
 
+    public function test_wrapped_is_public_and_says_it_returns_in_2027(): void
+    {
+        $this->get('/wrapped')->assertOk()
+            ->assertSee('unavailable in 2026')->assertSee('2027')
+            ->assertSee('OzBays')->assertSee('OzServer')->assertSee('OzPAX');
+    }
+
     public function test_guests_are_sent_to_login_from_profile(): void
     {
         $this->get('/profile')->assertRedirect('/login');
