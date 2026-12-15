@@ -15,5 +15,12 @@ Schedule::command('discord:atc-roundup')
     ->when(fn () => filled(config('discord.roundup.token')))
     ->withoutOverlapping();
 
+// The weekly pilot roundup from OzPAX, Sundays at 08:01 UTC - only once the OzPAX key is set
+Schedule::command('discord:pilot-roundup')
+    ->weeklyOn(0, '08:01')
+    ->timezone('UTC')
+    ->when(fn () => filled(config('discord.pilot_roundup.token')))
+    ->withoutOverlapping();
+
 // Clear out used sign-in codes and tokens
 Schedule::command('passport:purge')->daily();
