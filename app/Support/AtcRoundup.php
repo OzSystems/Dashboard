@@ -98,13 +98,13 @@ class AtcRoundup
             : number_format(intdiv($minutes, 60)).'h '.str_pad((string) ($minutes % 60), 2, '0', STR_PAD_LEFT).'m';
     }
 
-    private static function count(int $n, string $word): string
+    public static function count(int $n, string $word): string
     {
         return number_format($n).' '.$word.($n === 1 ? '' : 's');
     }
 
     /** "Joshua M - 1342084", or the CID alone. */
-    private static function who(array $row, array $names): string
+    public static function who(array $row, array $names): string
     {
         $cid = (int) $row['cid'];
         $name = trim((string) (array_key_exists($cid, $names) ? $names[$cid] : ($row['name'] ?? null)));
@@ -113,13 +113,13 @@ class AtcRoundup
     }
 
     /** Text from VATSIM or a member, kept from turning into markdown or a mention. */
-    private static function plain(string $text): string
+    public static function plain(string $text): string
     {
         return str_replace('@', '@'."\u{200B}", preg_replace('/([\\\\*_~`|>#\[\]()])/', '\\\\$1', $text));
     }
 
     /** "Sun 7 – Sun 14 December 2026", in Sydney's time, as the week is. */
-    private static function span(CarbonInterface $from, CarbonInterface $to): string
+    public static function span(CarbonInterface $from, CarbonInterface $to): string
     {
         $from = $from->copy()->setTimezone('Australia/Sydney');
         $to = $to->copy()->setTimezone('Australia/Sydney');

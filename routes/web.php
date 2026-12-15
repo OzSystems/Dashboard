@@ -15,6 +15,8 @@ Route::view('/', 'home', ['projects' => config('ozsystems.projects')])->name('ho
 
 Route::view('/policy/privacy', 'privacy-policy')->name('privacy.policy');
 
+Route::view('/wrapped', 'wrapped', ['projects' => config('ozsystems.projects')])->name('wrapped');
+
 // Authentication - VATSIM Connect, or Discord for members who have linked it
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
