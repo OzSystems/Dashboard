@@ -130,6 +130,13 @@ class Discord
         $this->bot()->post(config('discord.api').'/channels/'.$channelId.'/messages', ['content' => $message])->throw();
     }
 
+    /** A direct message from the bot: Discord opens (or finds) the DM channel with the user, then it is posted there. */
+    public function sendDirectMessage(string $discordUserId, string $message): void
+    {
+        $channel = $this->bot()->post(config('discord.api').'/users/@me/channels', ['recipient_id' => $discordUserId])->throw()->json('id');
+        $this->sendMessage((string) $channel, $message);
+    }
+
     private function bot()
     {
         return Http::acceptJson()->withHeaders(['Authorization' => 'Bot '.config('discord.bot_token')]);
