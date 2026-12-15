@@ -68,7 +68,7 @@ class AtcRoundup
         $section('⏱️ Longest sessions', $data['top_sessions'] ?? [], fn (array $s) => '**'.self::who($s, $names).'** — '
             .self::duration((int) $s['minutes']).' on '.self::plain((string) $s['callsign'])
             .(! empty($s['record']) ? ' 👑 **new record**' : ''));
-        $section('📍 Busiest positions', $data['top_positions'] ?? [], fn (array $p) => '**'.self::plain((string) $p['callsign']).'** — '
+        $section('📍 Most-worked positions', $data['top_positions'] ?? [], fn (array $p) => '**'.self::plain((string) $p['callsign']).'** — '
             .self::duration((int) $p['minutes']).' · '.self::count((int) $p['sessions'], 'session'));
 
         $highlights = array_filter([
@@ -76,10 +76,8 @@ class AtcRoundup
                 .self::who($data['most_tags'], $names).' on '.self::plain((string) $data['most_tags']['callsign']) : null,
             ! empty($data['peak_tags']) ? '📈 Most tags at once: **'.$data['peak_tags']['count'].'** by '
                 .self::who($data['peak_tags'], $names).' on '.self::plain((string) $data['peak_tags']['callsign']) : null,
-            ! empty($data['tags_controlled']) ? '✈️ **'.number_format((int) $data['tags_controlled']).'** tags controlled and **'
-                .number_format((int) ($data['handoffs'] ?? 0)).'** handoffs' : null,
-            ! empty($data['plugin_minutes']) && (int) $total['minutes'] > 0 ? '🧩 OzServer plugin used for **'
-                .round(100 * (int) $data['plugin_minutes'] / (int) $total['minutes']).'%** of hours' : null,
+            ! empty($data['peak_online']) ? '🎧 Peak controllers online: **'.$data['peak_online']['count'].'** at '
+                .CarbonImmutable::parse($data['peak_online']['at'])->setTimezone('Australia/Sydney')->format('H:i D j M') : null,
         ]);
         if ($highlights !== []) {
             $lines[] = '';

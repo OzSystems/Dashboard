@@ -71,11 +71,14 @@ class AtcRoundupTest extends TestCase
         $this->assertStringContainsString('1️⃣ **Joshua M - 1342084** — 25h 22m · 13 sessions', $sent);
         $this->assertStringContainsString('2️⃣ **Flynn Someone - 1757414** — 22h 18m · 1 session', $sent);
         $this->assertStringContainsString('1️⃣ **1796796** — 13h 33m on PH\_TWR 👑 **new record**', $sent);
+        $this->assertStringContainsString("### 📍 Most-worked positions\n", $sent);
         $this->assertStringContainsString('3️⃣ **SY\_GND** — 30h 30m · 27 sessions', $sent);
         $this->assertStringContainsString('🏷️ Most tags in one session: **57** by Joshua M - 1342084 on ML-GUN\_CTR', $sent);
         $this->assertStringContainsString('📈 Most tags at once: **14** by Flynn Someone - 1757414 on SY\_APP', $sent);
-        $this->assertStringContainsString('✈️ **1,234** tags controlled and **567** handoffs', $sent);
-        $this->assertStringContainsString('🧩 OzServer plugin used for **50%** of hours', $sent);
+        // In Sydney's time: 09:30z is 20:30 AEDT.
+        $this->assertStringContainsString('🎧 Peak controllers online: **19** at 20:30 Sat 12 Dec', $sent);
+        $this->assertStringNotContainsString('handoffs', $sent);
+        $this->assertStringNotContainsString('plugin', $sent);
         $this->assertStringNotContainsString('4️⃣', $sent);
         $this->assertStringNotContainsString('Hidden', $sent);
         $this->assertStringNotContainsString('<@', $sent);
@@ -126,9 +129,7 @@ class AtcRoundupTest extends TestCase
             'types' => ['ADC' => 11400, 'TCU' => 6000, 'ENR' => 4310],
             'most_tags' => ['cid' => 1342084, 'name' => null, 'callsign' => 'ML-GUN_CTR', 'count' => 57],
             'peak_tags' => ['cid' => 1757414, 'name' => 'Flynn Someone', 'callsign' => 'SY_APP', 'count' => 14],
-            'tags_controlled' => 1234,
-            'handoffs' => 567,
-            'plugin_minutes' => 10855,
+            'peak_online' => ['count' => 19, 'at' => '2026-12-12T09:30:00Z'],
             'busiest_day' => ['date' => '2026-12-13', 'minutes' => 5290],
         ];
     }
