@@ -10,6 +10,7 @@ use Illuminate\Support\Once;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -225,7 +226,9 @@ class SiteSignInTest extends TestCase
         $accounts = $this->withToken($this->siteToken($site, $secret))->getJson('/api/v1/accounts')->assertOk();
 
         $this->assertSame([$member->id], array_column($accounts->json('accounts'), 'cid'));
-        $this->assertSame([], $accounts->json('accounts.0.attributes'));
+        // OzPAX attributes only: a Lead Developer has every one
+        $this->assertEqualsCanonicalizing(Permission::where('site', 'ozpax')->pluck('name')->all(), $accounts->json('accounts.0.attributes'));
+        $this->assertNotContains('view console', $accounts->json('accounts.0.attributes'));
         $this->assertSame([], $accounts->json('accounts.0.settings'));
 
         $ozbays = $this->withToken($this->siteToken())->getJson('/api/v1/accounts');
