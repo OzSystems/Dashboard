@@ -11,14 +11,14 @@ Schedule::command('discord:sync-roles')
 
 // The weekly ATC roundup, as a direct message from the bot - only once the OzServer key is set
 Schedule::command('discord:atc-roundup')
-    ->weeklyOn(0, '18:00')
-    ->timezone('Australia/Sydney')
+    ->weeklyOn(0, '08:07')
+    ->timezone('UTC')
     ->when(fn () => filled(config('discord.roundup.token')))
     ->withoutOverlapping();
 
 // The weekly pilot roundup from OzPAX, Sundays at 08:01 UTC - only once the OzPAX key is set
 Schedule::command('discord:pilot-roundup')
-    ->weeklyOn(0, '08:01')
+    ->weeklyOn(0, '08:02')
     ->timezone('UTC')
     ->when(fn () => filled(config('discord.pilot_roundup.token')))
     ->withoutOverlapping();
