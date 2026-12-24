@@ -82,5 +82,9 @@
             <span><a href="{{ route('privacy.policy') }}">Privacy Policy</a> &middot; Not affiliated with or endorsed by VATSIM.</span>
         </div>
     </footer>
+
+    @if (auth()->user()?->needsWelcome())
+        @include('partials.welcome', ['user' => auth()->user()])
+    @endif
 </body>
 </html>

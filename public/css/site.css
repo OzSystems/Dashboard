@@ -233,6 +233,30 @@ main { flex: 1; padding: 2.5rem 0 4rem; }
 .card-head p { color: var(--muted); font-size: .88rem; margin: .25rem 0 0; }
 .card-body { padding: 1.5rem; }
 
+/* Welcome popup */
+.welcome {
+    width: min(520px, calc(100vw - 2rem)); padding: 0; color: var(--paper);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, .6);
+}
+.welcome::backdrop { background: rgba(6, 10, 19, .78); }
+.welcome-head { display: flex; align-items: center; gap: .85rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line); }
+.welcome-head img { width: 36px; height: 36px; flex: none; }
+.welcome-head h2 { font-size: 1.2rem; margin: 0; flex: 1; }
+.welcome-close {
+    width: 36px; height: 36px; flex: none; border: 0; border-radius: var(--radius-sm);
+    background: none; color: var(--muted); font-size: 1.5rem; line-height: 1; cursor: pointer;
+}
+.welcome-close:hover { background: var(--surface-2); color: var(--paper); }
+.welcome-body { padding: 1.5rem 1.5rem .5rem; }
+.welcome-body h3 { font-size: 1rem; margin: 1.25rem 0 .35rem; }
+.welcome-body p { color: var(--muted); }
+.welcome-foot { display: flex; justify-content: flex-end; padding: 0 1.5rem 1.5rem; }
+
+/* Two cards side by side, one above the other on small screens */
+.card-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; align-items: start; }
+.site-settings-note { color: var(--muted); font-size: .88rem; margin: 0 0 1.25rem; }
+
 .details { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem 1.5rem; margin: 0; }
 .details dt { color: var(--faint); font-size: .74rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
 .details dd { margin: .2rem 0 0; font-weight: 500; word-break: break-word; }
@@ -286,6 +310,7 @@ main { flex: 1; padding: 2.5rem 0 4rem; }
 @media (max-width: 760px) {
     .hero { grid-template-columns: 1fr; padding-top: 1.5rem; }
     .hero-mark { display: none; }
+    .card-columns { grid-template-columns: minmax(0, 1fr); }
     .feature { border-right: 0; border-bottom: 1px solid var(--line); }
     .feature:last-child { border-bottom: 0; }
 }

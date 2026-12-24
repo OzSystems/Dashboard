@@ -14,9 +14,10 @@ class UserPreference extends Model
         'name_format',
         'hoppie_usage',
         'email_feedback',
-        'news_notifications',
         'news_general',
         'ozbays_updates',
+        'ozserver_updates',
+        'ozpax_updates',
     ];
 
     public function user(): BelongsTo

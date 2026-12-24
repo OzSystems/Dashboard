@@ -35,6 +35,32 @@ class AccountController extends Controller
     }
 
     /**
+     * Saves settings a member changed on the site itself: only the site's own (ozsystems.site_editable_settings), and
+     * only for members it may see. Returns the account as it is now.
+     */
+    public function updateSettings(Request $request, int $cid): JsonResponse
+    {
+        $site = $request->attributes->get('site');
+        $editable = config("ozsystems.site_editable_settings.{$site->key}", []);
+        abort_if($editable === [], 403);
+
+        $data = $request->validate([
+            'settings' => 'required|array:'.implode(',', $editable),
+            'settings.*' => 'required|boolean',
+        ]);
+
+        $user = $site->accounts()->findOrFail($cid);
+        abort_unless($user->isActive(), 403);
+
+        $user->getUserPreferencesOrCreate()->update(array_map(fn ($value) => (int) (bool) $value, $data['settings']));
+        Log::info("{$user->id} changed settings on {$site->key}: ".implode(', ', array_keys($data['settings'])));
+
+        return response()->json([
+            'account' => (new SiteAccount($site))->make($user->load(SiteAccount::RELATIONS)),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    /**
      * Every account the site may see, in CID order, for its five-minute sync. Pages with ?after={cid}; next is null
      * on the last page. Sites hold only a temporary copy; an account missing from a full read has to go. Send back the ETag as
      * If-None-Match to get an empty 304 when a page has not changed.

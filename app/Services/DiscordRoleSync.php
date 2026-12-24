@@ -24,6 +24,17 @@ use Throwable;
  */
 class DiscordRoleSync
 {
+    public const UPDATED = 'updated';
+
+    public const NOT_IN_SERVER = 'not_in_server';
+
+    public const PENDING = 'pending';
+
+    private const RELATIONS = ['roles', 'userPreferences', 'sites'];
+
+    /** @var array<int, string>|null */
+    private ?array $linkedOnlyRoles = null;
+
     public function __construct(private Discord $discord) {}
 
     /**
@@ -34,31 +45,26 @@ class DiscordRoleSync
     public function run(bool $dryRun = false): array
     {
         $config = config('discord.sync');
+        $excluded = $this->excludedIds();
+        $linkedOnly = $this->linkedOnlyRoles();
         $unlinkedRole = (string) $config['unlinked_role'];
-        $relinkRole = (string) ($config['relink_role'] ?? '');
-        $newsRoles = array_map('strval', array_filter($config['news_roles']));
-        $excluded = array_map('strval', $config['excluded_ids']);
-
-        $managed = Role::whereNotNull('discord_role_id')->pluck('discord_role_id')
-            ->merge(Site::whereNotNull('discord_role_id')->pluck('discord_role_id'))
-            ->merge(array_values($newsRoles))->push($unlinkedRole)->push($relinkRole)
-            ->map(fn ($id) => (string) $id)->filter()->unique()->values()->all();
-
-        $users = User::whereNotNull('discord_user_id')->with('roles', 'userPreferences', 'sites')->get()
-            ->keyBy(fn (User $user) => (string) $user->discord_user_id);
 
         $members = $this->discord->guildMembers();
+
+        if (! $dryRun) {
+            $this->recordWhoIsInTheServer($members);
+        }
+
+        $users = User::whereNotNull('discord_user_id')->with(self::RELATIONS)->get()
+            ->keyBy(fn (User $user) => (string) $user->discord_user_id);
+
         $revoked = $dryRun ? [] : $this->revokedAuthorizations($users, $members);
         $users = $users->toBase()->except(array_keys($revoked)); // by Discord ID, not by CID as Eloquent's except would
-
-        // Roles a linked member has and someone not linked does not: having any means they were linked until now
-        $linkedOnly = array_diff($managed, [$unlinkedRole, $relinkRole]);
 
         // Work out every change before making any
         $checked = 0;
         $newlyUnlinked = 0;
-        $changes = [];
-        $notify = [];
+        $toChange = [];
 
         foreach ($members as $member) {
             $discordId = (string) $member['user']['id'];
@@ -69,32 +75,17 @@ class DiscordRoleSync
 
             $checked++;
             $user = $users->get($discordId);
-            $current = array_map('strval', $member['roles'] ?? []);
 
-            $target = $user ? $this->targetRoles($user, $newsRoles) : array_filter([$unlinkedRole, $relinkRole]);
-            if ($user && $relinkRole !== '' && ! $user->hasStoredDiscordAuthorization()) {
-                $target[] = $relinkRole;
-            }
-            $nickname = mb_substr((string) ($user ? $user->fullName('FLC') : $member['user']['username']), 0, 32);
-
-            if (! $user && ! in_array($unlinkedRole, $current, true)) {
+            if (! $user && ! in_array($unlinkedRole, $this->currentRoles($member), true)) {
                 $newlyUnlinked++;
-
-                // Not someone who has just joined the server: they had access, and now do not
-                if (isset($revoked[$discordId]) || array_intersect($current, $linkedOnly) !== []) {
-                    $notify[$discordId] = true;
-                }
             }
 
-            $roles = array_values(array_unique([...array_diff($current, $managed), ...$target]));
-            $rolesDiffer = array_diff($roles, $current) !== [] || array_diff($current, $roles) !== [];
-
-            if ($rolesDiffer || $nickname !== ($member['nick'] ?? null)) {
-                $changes[$discordId] = ['nickname' => $nickname, 'roles' => $roles];
+            if ($this->changes($user, $member) !== null) {
+                $toChange[$discordId] = $member;
             }
         }
 
-        $result = ['checked' => $checked, 'changes' => count($changes), 'updated' => 0, 'failed' => 0, 'newly_unlinked' => $newlyUnlinked, 'revoked' => count($revoked), 'notified' => 0];
+        $result = ['checked' => $checked, 'changes' => count($toChange), 'updated' => 0, 'failed' => 0, 'newly_unlinked' => $newlyUnlinked, 'revoked' => count($revoked), 'notified' => 0];
 
         if ($dryRun) {
             return $result;
@@ -110,17 +101,28 @@ class DiscordRoleSync
             Log::info("{$user->id} took OzSystems off their Discord account; Discord unlinked");
         }
 
-        foreach ($changes as $discordId => $change) {
-            try {
-                $this->discord->updateGuildMember((string) $discordId, $change['nickname'], $change['roles']);
-                $result['updated']++;
+        foreach ($toChange as $discordId => $member) {
+            $discordId = (string) $discordId;
 
-                if (isset($notify[$discordId]) && $this->tellRestricted((string) $discordId)) {
-                    $result['notified']++;
-                }
-            } catch (Throwable $e) {
-                $result['failed']++;
-                Log::error("Discord role sync failed for Discord user {$discordId}: {$e->getMessage()}");
+            // Their account as it is now: they may have linked, or been given a role, since this run started
+            $user = User::where('discord_user_id', $discordId)->with(self::RELATIONS)->first();
+            $changes = $this->changes($user, $member);
+
+            if ($changes === null) {
+                continue;
+            }
+
+            $complete = $this->apply($discordId, $changes);
+            $result[$complete ? 'updated' : 'failed']++;
+
+            // Not someone who has just joined the server: they had access, and now do not
+            $current = $this->currentRoles($member);
+            $lostAccess = ! $user && ! in_array($unlinkedRole, $current, true)
+                && (isset($revoked[$discordId]) || array_intersect($current, $linkedOnly) !== []);
+
+            // Told once it is done: a failed change is tried again next run, and they are not to be told each time
+            if ($complete && $lostAccess && $this->tellRestricted($discordId)) {
+                $result['notified']++;
             }
 
             Sleep::for(1)->second(); // stay under Discord's rate limit
@@ -128,7 +130,8 @@ class DiscordRoleSync
 
         if ($result['updated'] > 0 && $config['log_channel']) {
             try {
-                $this->discord->sendMessage($config['log_channel'], "DISCORD ROLE SYNC: {$result['updated']}/{$checked} members updated.");
+                $failed = $result['failed'] > 0 ? " {$result['failed']} failed." : '';
+                $this->discord->sendMessage($config['log_channel'], "DISCORD ROLE SYNC: {$result['updated']}/{$checked} members updated.{$failed}");
             } catch (Throwable $e) {
                 Log::error("Failed to send the Discord role sync summary: {$e->getMessage()}");
             }
@@ -138,13 +141,65 @@ class DiscordRoleSync
     }
 
     /**
+     * Brings one member up to date straight away: whether they are in the server, and (where the sync is on) their
+     * roles and nickname. Anything that fails is logged and left to the next run.
+     *
+     * @return string UPDATED, NOT_IN_SERVER, or PENDING when the next run has to finish it
+     */
+    public function syncMember(User $user): string
+    {
+        $discordId = (string) $user->discord_user_id;
+
+        if ($discordId === '') {
+            return self::NOT_IN_SERVER;
+        }
+
+        try {
+            $member = $this->discord->guildMember($discordId);
+        } catch (Throwable $e) {
+            Log::error("Could not look up {$user->id} in the Discord server: {$e->getMessage()}");
+
+            return self::PENDING;
+        }
+
+        $user->forceFill(['discord_member' => $member !== null])->save();
+
+        if ($member === null) {
+            return self::NOT_IN_SERVER;
+        }
+
+        if (! config('discord.sync.enabled')) {
+            return self::PENDING;
+        }
+
+        if (in_array($discordId, $this->excludedIds(), true)) {
+            return self::UPDATED;
+        }
+
+        $changes = $this->changes($user->load(self::RELATIONS), $member);
+
+        return $changes === null || $this->apply($discordId, $changes) ? self::UPDATED : self::PENDING;
+    }
+
+    /**
+     * syncMember once the page has been sent, so Discord never slows it down. Only where the sync is on, so a copy
+     * of OzSystems elsewhere never touches the server.
+     */
+    public function syncMemberSoon(User $user): void
+    {
+        if (config('discord.sync.enabled') && $user->discord_user_id) {
+            defer(fn () => $this->syncMember($user->fresh()));
+        }
+    }
+
+    /**
      * Gives a member a site's Discord role straight away, on their first sign-in to it, rather than at the next
-     * next run (every 10 minutes). Only where the sync is on, so a copy of OzSystems elsewhere never touches the server. A failure
-     * is logged and left to that run.
+     * next run (every 10 minutes). Only where the sync is on, so a copy of OzSystems elsewhere never touches the
+     * server. A failure (such as not being in the server) is logged and left to that run.
      */
     public function giveSiteRole(User $user, Site $site): void
     {
-        if (! config('discord.sync.enabled') || ! $site->discord_role_id || ! $user->discord_user_id || ! $user->discord_member) {
+        if (! config('discord.sync.enabled') || ! $site->discord_role_id || ! $user->discord_user_id) {
             return;
         }
 
@@ -209,20 +264,138 @@ class DiscordRoleSync
     }
 
     /**
-     * @param  array<string, string>  $newsRoles
+     * Saves who is in the server, however they joined, so the profile page only offers to join to those who are not.
+     *
+     * @param  array<int, array<string, mixed>>  $members
+     */
+    private function recordWhoIsInTheServer(array $members): void
+    {
+        $ids = array_map(fn (array $member) => (string) $member['user']['id'], $members);
+
+        if ($ids === []) {
+            return; // never the case for a server the bot is in
+        }
+
+        User::whereIn('discord_user_id', $ids)->where('discord_member', false)->update(['discord_member' => true]);
+        User::where('discord_member', true)
+            ->where(fn ($query) => $query->whereNull('discord_user_id')->orWhereNotIn('discord_user_id', $ids))
+            ->update(['discord_member' => false]);
+    }
+
+    /**
+     * What has to change for a member of the server to match their account ($user is null when nobody is linked).
+     *
+     * @param  array<string, mixed>  $member
+     * @return array{add: array<int, string>, remove: array<int, string>, nickname: ?string}|null null for nothing
+     */
+    private function changes(?User $user, array $member): ?array
+    {
+        $current = $this->currentRoles($member);
+        $target = $user ? $this->targetRoles($user) : array_values(array_filter([
+            (string) config('discord.sync.unlinked_role'),
+            (string) config('discord.sync.relink_role'),
+        ]));
+        $nickname = mb_substr((string) ($user ? $user->fullName('FLC') : $member['user']['username']), 0, 32);
+
+        $changes = [
+            'add' => array_values(array_diff($target, $current)),
+            'remove' => array_values(array_diff(array_intersect($current, $this->managedRoles()), $target)),
+            'nickname' => $nickname !== ($member['nick'] ?? null) ? $nickname : null,
+        ];
+
+        return $changes['add'] === [] && $changes['remove'] === [] && $changes['nickname'] === null ? null : $changes;
+    }
+
+    /**
+     * Makes each change on its own, so one Discord refuses (a deleted role, or a role or member above the bot's own
+     * role) does not lose the member the rest.
+     *
+     * @param  array{add: array<int, string>, remove: array<int, string>, nickname: ?string}  $changes
+     * @return bool whether all of them were made
+     */
+    private function apply(string $discordId, array $changes): bool
+    {
+        $complete = true;
+        $try = function (string $what, callable $change) use ($discordId, &$complete) {
+            try {
+                $change();
+            } catch (Throwable $e) {
+                $complete = false;
+                Log::error("Discord role sync could not {$what} for Discord user {$discordId}: {$e->getMessage()}");
+            }
+        };
+
+        foreach ($changes['remove'] as $role) {
+            $try("remove role {$role}", fn () => $this->discord->removeGuildMemberRole($discordId, $role));
+        }
+        foreach ($changes['add'] as $role) {
+            $try("add role {$role}", fn () => $this->discord->addGuildMemberRole($discordId, $role));
+        }
+        if ($changes['nickname'] !== null) {
+            $try('set the nickname', fn () => $this->discord->setNickname($discordId, $changes['nickname']));
+        }
+
+        return $complete;
+    }
+
+    /** @return array<int, string> */
+    private function currentRoles(array $member): array
+    {
+        return array_map('strval', $member['roles'] ?? []);
+    }
+
+    /** @return array<int, string> */
+    private function excludedIds(): array
+    {
+        return array_map('strval', config('discord.sync.excluded_ids'));
+    }
+
+    /** @return array<string, string> Discord role by the preference that turns it on */
+    private function newsRoles(): array
+    {
+        return array_map('strval', array_filter(config('discord.sync.news_roles')));
+    }
+
+    /** @return array<int, string> every Discord role this gives and takes away */
+    private function managedRoles(): array
+    {
+        return array_values(array_unique(array_filter([
+            ...$this->linkedOnlyRoles(),
+            (string) config('discord.sync.unlinked_role'),
+            (string) config('discord.sync.relink_role'),
+        ])));
+    }
+
+    /**
+     * Roles a linked member has and someone not linked does not: having any means they were linked until now.
+     *
      * @return array<int, string>
      */
-    private function targetRoles(User $user, array $newsRoles): array
+    private function linkedOnlyRoles(): array
+    {
+        return $this->linkedOnlyRoles ??= Role::whereNotNull('discord_role_id')->pluck('discord_role_id')
+            ->merge(Site::whereNotNull('discord_role_id')->pluck('discord_role_id'))
+            ->merge(array_values($this->newsRoles()))
+            ->map(fn ($id) => (string) $id)->filter()->unique()->values()->all();
+    }
+
+    /** @return array<int, string> */
+    private function targetRoles(User $user): array
     {
         $roles = $user->roles->pluck('discord_role_id')
             // One for each site they have signed in to, so the server can see who uses what
             ->merge($user->sites->pluck('discord_role_id'))
             ->filter()->map(fn ($id) => (string) $id)->all();
 
-        foreach ($newsRoles as $preference => $discordRole) {
+        foreach ($this->newsRoles() as $preference => $discordRole) {
             if ((int) $user->userPreferences?->{$preference} === 1) {
                 $roles[] = $discordRole;
             }
+        }
+
+        $relinkRole = (string) config('discord.sync.relink_role');
+        if ($relinkRole !== '' && ! $user->hasStoredDiscordAuthorization()) {
+            $roles[] = $relinkRole;
         }
 
         return array_values(array_unique($roles));

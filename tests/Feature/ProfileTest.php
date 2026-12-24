@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -16,9 +17,9 @@ class ProfileTest extends TestCase
         'gdpr_subscribed_emails' => 1,
         'email_feedback' => 0,
         'news_general' => 1,
-        'news_notifications' => 0,
         'ozbays_updates' => 0,
-        'hoppie_usage' => 0,
+        'ozpax_updates' => 0,
+        'ozserver_updates' => 1,
     ];
 
     protected function setUp(): void
@@ -49,6 +50,8 @@ class ProfileTest extends TestCase
             ->assertSee('janepilot')
             ->assertSee('Join the server')
             ->assertSee('Unlink')
+            ->assertSeeInOrder(['Discord announcements', 'General announcements', 'OzBays updates', 'OzServer updates', 'OzPAX updates'])
+            ->assertDontSee('News articles')
             ->assertSee('cdn.discordapp.com/embed/avatars/', false);
     }
 
@@ -61,7 +64,9 @@ class ProfileTest extends TestCase
         $user->refresh();
         $this->assertTrue($user->gdpr_subscribed_emails);
         $this->assertSame(1, $user->userPreferences->name_format);
-        $this->assertSame(0, $user->userPreferences->hoppie_usage);
+        $this->assertSame(1, $user->userPreferences->hoppie_usage); // changed on OzBays, not here
+        $this->assertSame(0, $user->userPreferences->ozpax_updates);
+        $this->assertSame(1, $user->userPreferences->ozserver_updates);
         $this->assertSame(0, $user->userPreferences->ozbays_updates);
         $this->assertSame($user->fname.' - '.$user->id, $user->fullName('FLC'));
     }
@@ -87,12 +92,51 @@ class ProfileTest extends TestCase
         $this->assertSame('555', $user->discord_user_id);
         $this->assertSame('https://cdn.discordapp.com/avatars/555/hash.png', $user->discord_avatar);
         $this->assertFalse($user->discord_member);
+        $this->get('/profile')->assertSee('Join the server');
+    }
+
+    public function test_linking_someone_already_in_the_server_gives_their_roles_and_stops_offering_to_join(): void
+    {
+        config(['discord.sync.enabled' => true, 'discord.sync.unlinked_role' => '800', 'discord.sync.relink_role' => '850']);
+        $user = User::factory()->create();
+        Role::findByName('VATSIM Member')->update(['discord_role_id' => '501']);
+        $this->fakeDiscord(['id' => '555', 'username' => 'janepilot', 'avatar' => null], ['user' => ['id' => '555', 'username' => 'janepilot'], 'nick' => null, 'roles' => ['800', '850']]);
+
+        $this->actingAs($user)
+            ->withSession(['discord_oauth' => ['intent' => 'refresh', 'state' => 'abc']])
+            ->get('/profile/discord/callback?code=xyz&state=abc')
+            ->assertSessionHas('success', fn ($message) => str_contains($message, 'Your server roles are up to date'));
+
+        $this->assertTrue($user->fresh()->discord_member);
+        $sent = fn (string $method, string $path) => Http::assertSent(fn ($request) => $request->method() === $method && $request->url() === "https://discord.test/api/guilds/guild/members/555{$path}");
+        $sent('PUT', '/roles/501');
+        $sent('DELETE', '/roles/800');
+        $sent('DELETE', '/roles/850');
+        $sent('PATCH', '');
+        $this->get('/profile')->assertSee('In the Discord server')->assertDontSee('Join the server');
+    }
+
+    public function test_a_link_is_kept_when_discord_cannot_be_reached_about_the_server(): void
+    {
+        $user = User::factory()->create();
+        Http::fake([
+            'discord.test/api/oauth2/token' => Http::response(['access_token' => 'token', 'refresh_token' => 'refresh', 'expires_in' => 604800]),
+            'discord.test/api/users/@me' => Http::response(['id' => '555', 'username' => 'janepilot', 'avatar' => null]),
+            'discord.test/api/guilds/*' => Http::response([], 500),
+        ]);
+
+        $this->actingAs($user)
+            ->withSession(['discord_oauth' => ['intent' => 'link', 'state' => 'abc']])
+            ->get('/profile/discord/callback?code=xyz&state=abc')
+            ->assertSessionHas('success', fn ($message) => str_contains($message, 'within 10 minutes'));
+
+        $this->assertSame('555', $user->fresh()->discord_user_id);
     }
 
     public function test_discord_join_callback_adds_the_member_to_the_server(): void
     {
         $user = User::factory()->create();
-        $this->fakeDiscord(['id' => '555', 'username' => 'janepilot', 'avatar' => null]);
+        $this->fakeDiscord(['id' => '555', 'username' => 'janepilot', 'avatar' => null], ['user' => ['id' => '555', 'username' => 'janepilot'], 'roles' => []]);
 
         $this->actingAs($user)
             ->withSession(['discord_oauth' => ['intent' => 'join', 'state' => 'abc']])
@@ -192,12 +236,17 @@ class ProfileTest extends TestCase
         $this->assertNull($user->fresh()->discord_access_token);
     }
 
-    private function fakeDiscord(array $discordUser): void
+    /** @param array|null $member the member in the server, or null when they are not in it */
+    private function fakeDiscord(array $discordUser, ?array $member = null): void
     {
         Http::fake([
             'discord.test/api/oauth2/token' => Http::response(['access_token' => 'token', 'refresh_token' => 'refresh', 'expires_in' => 604800]),
             'discord.test/api/users/@me' => Http::response($discordUser),
-            'discord.test/api/guilds/*' => Http::response(null, 201),
+            'discord.test/api/guilds/*' => fn ($request) => match (true) {
+                $request->method() !== 'GET' => Http::response(null, 201),
+                $member === null => Http::response(['message' => 'Unknown Member'], 404),
+                default => Http::response($member),
+            },
         ]);
     }
 }

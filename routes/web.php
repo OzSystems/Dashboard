@@ -39,6 +39,8 @@ Route::get('/oauth/authorize', [AuthorizationController::class, 'authorize'])
 Route::post('/oauth/token', [AccessTokenController::class, 'issueToken'])
     ->withoutMiddleware('web')->middleware('throttle:120,1,oauth-token')->name('oauth.token');
 
+Route::post('/welcome', [ProfileController::class, 'welcomed'])->middleware('auth')->name('welcome.understood');
+
 // The signed-in member's own profile
 Route::prefix('profile')->middleware('auth')->group(function () {
     Route::get('/', [ProfileController::class, 'show'])->name('profile.show');

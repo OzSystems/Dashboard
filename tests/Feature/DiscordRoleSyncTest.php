@@ -4,17 +4,20 @@ namespace Tests\Feature;
 
 use App\Models\Site;
 use App\Models\User;
-use Laravel\Passport\Passport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use Laravel\Passport\Passport;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DiscordRoleSyncTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** @var array<int, array<string, mixed>> who is in the server when a test starts */
+    private array $members = [];
 
     protected function setUp(): void
     {
@@ -29,7 +32,7 @@ class DiscordRoleSyncTest extends TestCase
                 'enabled' => true,
                 'max_newly_unlinked' => 2,
                 'log_channel' => 'logs',
-                'news_roles' => ['news_general' => '701', 'news_notifications' => '702', 'ozbays_updates' => '703'],
+                'news_roles' => ['news_general' => '701', 'ozserver_updates' => '702', 'ozbays_updates' => '703'],
                 'unlinked_role' => '800',
                 'excluded_ids' => ['999'],
             ],
@@ -49,8 +52,8 @@ class DiscordRoleSyncTest extends TestCase
 
         $patch = $this->patches()->sole();
         $this->assertStringEndsWith('/guilds/guild/members/111', $patch->url());
-        $this->assertEqualsCanonicalizing(['unmanaged', '501', '502', '503', '701', '702'], $patch['roles']);
-        $this->assertSame($user->fullName('FLC'), $patch['nick']);
+        $this->assertSame(['nick' => $user->fullName('FLC')], $patch->data());
+        $this->assertEqualsCanonicalizing(['unmanaged', '501', '502', '503', '701', '702'], $this->rolesAfter('111'));
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request['content'], '1/1 members updated'));
     }
 
@@ -68,9 +71,8 @@ class DiscordRoleSyncTest extends TestCase
 
         $this->artisan('discord:sync-roles')->assertSuccessful();
 
-        $patches = $this->patches()->keyBy(fn (Request $request) => basename($request->url()));
-        $this->assertEqualsCanonicalizing(['501', '701', '702', '703', '601', '602'], $patches['111']['roles']);
-        $this->assertEqualsCanonicalizing(['501', '701', '702', '703'], $patches['222']['roles']);
+        $this->assertEqualsCanonicalizing(['501', '701', '702', '703', '601', '602'], $this->rolesAfter('111'));
+        $this->assertEqualsCanonicalizing(['501', '701', '702', '703'], $this->rolesAfter('222'));
     }
 
     public function test_a_member_who_already_matches_is_left_alone(): void
@@ -90,9 +92,9 @@ class DiscordRoleSyncTest extends TestCase
 
         $this->artisan('discord:sync-roles')->assertSuccessful();
 
-        $patch = $this->patches()->sole();
-        $this->assertEqualsCanonicalizing(['unmanaged', '800'], $patch['roles']);
-        $this->assertSame('user222', $patch['nick']);
+        $this->assertSame('user222', $this->patches()->sole()['nick']);
+        $this->assertEqualsCanonicalizing(['unmanaged', '800'], $this->rolesAfter('222'));
+        $this->assertSame(['501'], $this->rolesAfter('999'));
     }
 
     public function test_it_stops_before_changing_anything_when_accounts_look_to_be_missing(): void
@@ -101,7 +103,7 @@ class DiscordRoleSyncTest extends TestCase
 
         $this->artisan('discord:sync-roles')->assertFailed();
 
-        $this->assertCount(0, $this->patches());
+        Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET');
     }
 
     public function test_members_already_marked_as_not_linked_do_not_count_towards_the_limit(): void
@@ -126,9 +128,12 @@ class DiscordRoleSyncTest extends TestCase
         config(['discord.sync.enabled' => false]);
         $this->guild([$this->member('222', ['501'])]);
 
+        $user = User::factory()->create(['discord_user_id' => '222']);
+
         $this->artisan('discord:sync-roles', ['--dry-run' => true])->assertSuccessful();
 
-        $this->assertCount(0, $this->patches());
+        Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET');
+        $this->assertFalse($user->fresh()->discord_member);
     }
 
     public function test_one_failure_does_not_stop_the_rest(): void
@@ -175,7 +180,8 @@ class DiscordRoleSyncTest extends TestCase
         $user->refresh();
         $this->assertNull($user->discord_user_id);
         $this->assertNull($user->discord_refresh_token);
-        $this->assertEqualsCanonicalizing(['unmanaged', '800', '850'], $this->patches()->sole()['roles']);
+        $this->assertFalse($user->discord_member);
+        $this->assertEqualsCanonicalizing(['unmanaged', '800', '850'], $this->rolesAfter('111'));
         $dm = $this->posts('/channels/dm1/messages')->sole();
         $this->assertStringContainsString('restricted', $dm['content']);
         $this->assertStringContainsString(route('profile.discord.refresh'), $dm['content']);
@@ -224,10 +230,9 @@ class DiscordRoleSyncTest extends TestCase
 
         $this->artisan('discord:sync-roles')->assertSuccessful();
 
-        $patches = $this->patches()->keyBy(fn (Request $request) => basename($request->url()));
-        $this->assertContains('850', $patches['111']['roles']);
-        $this->assertNotContains('850', $patches['222']['roles']);
-        $this->assertEqualsCanonicalizing(['800', '850'], $patches['333']['roles']);
+        $this->assertContains('850', $this->rolesAfter('111'));
+        $this->assertNotContains('850', $this->rolesAfter('222'));
+        $this->assertEqualsCanonicalizing(['800', '850'], $this->rolesAfter('333'));
         $this->assertCount(0, $this->posts('/users/@me/channels')); // 333 has only just joined: nothing to tell them
     }
 
@@ -256,6 +261,111 @@ class DiscordRoleSyncTest extends TestCase
         $this->assertSame('111', $user->fresh()->discord_user_id);
     }
 
+    public function test_an_updates_choice_gives_its_role_once_that_is_set(): void
+    {
+        config(['discord.sync.news_roles' => ['ozpax_updates' => '704', 'ozserver_updates' => '']]);
+        $this->linked('111');
+        $this->linked('222')->userPreferences->update(['ozpax_updates' => 0]);
+        $this->guild([$this->member('111', ['501']), $this->member('222', ['501', '704'])]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['501', '704'], $this->rolesAfter('111'));
+        $this->assertSame(['501'], $this->rolesAfter('222'));
+    }
+
+    public function test_a_nickname_discord_refuses_does_not_lose_the_member_their_roles(): void
+    {
+        $this->linked('111')->assignRole('Developer');
+        $this->discordWith([$this->member('111', ['501'])], [
+            'PATCH /members/111' => fn () => Http::response(['message' => 'Missing Permissions'], 403),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertFailed();
+
+        $this->assertEqualsCanonicalizing(['501', '502', '701', '702', '703'], $this->rolesAfter('111'));
+    }
+
+    public function test_a_role_discord_refuses_does_not_lose_the_member_the_others(): void
+    {
+        $this->linked('111')->assignRole('Developer');
+        $this->discordWith([$this->member('111')], [
+            'PUT /roles/502' => fn () => Http::response(['message' => 'Unknown Role'], 404),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertFailed();
+
+        $this->assertEqualsCanonicalizing(['501', '701', '702', '703'], $this->rolesAfter('111'));
+        $this->assertCount(1, $this->patches());
+    }
+
+    public function test_it_saves_who_is_in_the_server_however_they_joined(): void
+    {
+        $in = $this->linked('111');
+        $owner = $this->linked('999'); // never changed in Discord, but still in the server
+        $left = $this->linked('222');
+        $left->update(['discord_member' => true]);
+        $this->guild([$this->member('111'), $this->member('999')]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertTrue($in->fresh()->discord_member);
+        $this->assertTrue($owner->fresh()->discord_member);
+        $this->assertFalse($left->fresh()->discord_member);
+        $this->actingAs($in->fresh())->get('/profile')->assertSee('In the Discord server')->assertDontSee('Join the server');
+        $this->actingAs($left->fresh())->get('/profile')->assertSee('Join the server');
+    }
+
+    public function test_a_member_who_relinks_while_a_run_is_checking_them_stays_linked(): void
+    {
+        $user = $this->keptSignIn($this->linked('111'));
+        $this->discordWith([$this->member('111', ['501'])], [
+            'GET /oauth2/@me' => fn () => Http::response([], 401),
+            'POST /oauth2/token' => function () use ($user) {
+                $relinked = $user->fresh();
+                $relinked->rememberDiscordAuthorization(['access_token' => 'new', 'refresh_token' => 'new', 'expires_in' => 604800]);
+                $relinked->save();
+
+                return Http::response(['error' => 'invalid_grant'], 400);
+            },
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertSame('111', $user->fresh()->discord_user_id);
+        $this->assertSame('new', $user->fresh()->discord_refresh_token);
+        $this->assertNotContains('800', $this->rolesAfter('111'));
+    }
+
+    public function test_it_waits_and_tries_again_when_discord_says_to_slow_down(): void
+    {
+        $this->linked('111');
+        $refused = false;
+        $this->discordWith([$this->member('111', ['701', '702', '703'])], [
+            'PUT /roles/501' => function () use (&$refused) {
+                [$first, $refused] = [! $refused, true];
+
+                return $first ? Http::response(['retry_after' => 0.5], 429) : Http::response(null, 204);
+            },
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertContains('501', $this->rolesAfter('111'));
+    }
+
+    public function test_giving_or_taking_a_role_on_the_website_updates_discord_straight_away(): void
+    {
+        $user = $this->linked('111');
+        $this->guild([$this->member('111', ['501', '701', '702', '703'], $user->fullName('FLC'))]);
+        $developer = Role::findByName('Developer');
+
+        $this->actingAs(User::factory()->create()->assignRole('Lead Developer'));
+        $this->post("/admin/users/{$user->id}/roles", ['role' => $developer->id])->assertSessionHas('success');
+
+        $this->assertContains('502', $this->rolesAfter('111'));
+    }
+
     private function keptSignIn(User $user, int $expiresIn = 259200): User
     {
         $user->rememberDiscordAuthorization(['access_token' => "access{$user->discord_user_id}", 'refresh_token' => 'refresh', 'expires_in' => $expiresIn]);
@@ -267,6 +377,7 @@ class DiscordRoleSyncTest extends TestCase
     /** @param array<string, callable> $routes 'METHOD /path' => fn () => response; everything else as guild() */
     private function discordWith(array $members, array $routes = []): void
     {
+        $this->members = $members;
         Http::fake(function (Request $request) use ($members, $routes) {
             foreach ($routes as $route => $respond) {
                 [$method, $path] = explode(' ', $route, 2);
@@ -276,7 +387,7 @@ class DiscordRoleSyncTest extends TestCase
                 }
             }
 
-            return $request->method() === 'GET' ? Http::response($members) : Http::response([]);
+            return $request->method() === 'GET' ? $this->read($request, $members) : Http::response([]);
         });
     }
 
@@ -308,11 +419,38 @@ class DiscordRoleSyncTest extends TestCase
 
     private function guild(array $members, ?string $failing = null): void
     {
+        $this->members = $members;
         Http::fake(fn (Request $request) => match (true) {
-            $request->method() === 'GET' => Http::response($members),
+            $request->method() === 'GET' => $this->read($request, $members),
             $failing !== null && str_ends_with($request->url(), "/members/{$failing}") => Http::response([], 403),
             default => Http::response([]),
         });
+    }
+
+    /** The whole member list, or one member of it. */
+    private function read(Request $request, array $members)
+    {
+        if (! preg_match('#/members/(\d+)$#', $request->url(), $match)) {
+            return Http::response($members);
+        }
+
+        $member = collect($members)->firstWhere('user.id', $match[1]);
+
+        return $member ? Http::response($member) : Http::response(['message' => 'Unknown Member'], 404);
+    }
+
+    /** The Discord roles a member ends up with: those they started with, and each change Discord accepted. */
+    private function rolesAfter(string $discordId): array
+    {
+        $roles = collect($this->members)->firstWhere('user.id', $discordId)['roles'];
+
+        foreach (Http::recorded() as [$request, $response]) {
+            if ($response->successful() && preg_match("#/members/{$discordId}/roles/(\w+)$#", $request->url(), $match)) {
+                $roles = $request->method() === 'PUT' ? [...$roles, $match[1]] : array_diff($roles, [$match[1]]);
+            }
+        }
+
+        return array_values(array_unique($roles));
     }
 
     private function patches()

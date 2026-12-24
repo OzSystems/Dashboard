@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\DiscordRoleSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,7 +108,7 @@ class UserController extends Controller
         abort_unless($user->roles->every(fn (Role $role) => $request->user()->canManageRole($role)), 403);
     }
 
-    public function assignRole(Request $request, User $user): RedirectResponse
+    public function assignRole(Request $request, User $user, DiscordRoleSync $discord): RedirectResponse
     {
         $data = $request->validate(['role' => 'required|integer|exists:roles,id']);
         $role = Role::findOrFail($data['role']);
@@ -115,12 +116,13 @@ class UserController extends Controller
         abort_unless($request->user()->canManageRole($role), 403);
 
         $user->assignRole($role);
+        $discord->syncMemberSoon($user);
         Log::info("Role {$role->name} given to {$user->id} by {$request->user()->id}");
 
         return back()->with('success', "{$role->name} given to {$user->fullName('FL')}.");
     }
 
-    public function removeRole(Request $request, User $user, Role $role): RedirectResponse
+    public function removeRole(Request $request, User $user, Role $role, DiscordRoleSync $discord): RedirectResponse
     {
         abort_unless($request->user()->canManageRole($role), 403);
 
@@ -129,6 +131,7 @@ class UserController extends Controller
         }
 
         $user->removeRole($role);
+        $discord->syncMemberSoon($user);
         Log::info("Role {$role->name} removed from {$user->id} by {$request->user()->id}");
 
         return back()->with('success', "{$role->name} removed from {$user->fullName('FL')}.");

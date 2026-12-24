@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Discord;
+use App\Services\DiscordRoleSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -12,7 +13,7 @@ use RuntimeException;
 /**
  * Linking a Discord account to the signed-in member, refreshing the link, joining the Discord server, and unlinking.
  * They share one callback; the session remembers which one was started. Each keeps the member's Discord sign-in, so
- * the role sync can tell if they later take OzSystems off their Discord account.
+ * the role sync can tell if they later take OzSystems off their Discord account, and updates them in the server at once.
  */
 class DiscordController extends Controller
 {
@@ -29,8 +30,8 @@ class DiscordController extends Controller
 
     /**
      * Where the bot's /relink sends people: Discord's approval again (skipped by Discord for anyone who has approved
-     * before), which keeps their sign-in and gets their server access back at the next role sync. Links Discord for
-     * anyone who has not yet.
+     * before), which keeps their sign-in and brings their server roles up to date. Links Discord for anyone who has
+     * not yet.
      */
     public function refresh(Request $request, Discord $discord): RedirectResponse
     {
@@ -42,7 +43,7 @@ class DiscordController extends Controller
         return $this->redirectToDiscord($request, $discord, 'join');
     }
 
-    public function callback(Request $request, Discord $discord): RedirectResponse
+    public function callback(Request $request, Discord $discord, DiscordRoleSync $sync): RedirectResponse
     {
         $started = $request->session()->pull('discord_oauth');
         $intent = $started['intent'] ?? null;
@@ -77,32 +78,31 @@ class DiscordController extends Controller
         ]);
         $user->rememberDiscordAuthorization($tokens);
 
-        if ($intent === 'refresh' && $refreshed) {
-            $user->save();
-
-            return $this->back('success', 'Discord connection refreshed. Any server access you lost comes back within the hour.');
-        }
-
-        if ($intent !== 'join') {
-            $user->save();
-
-            return $this->back('success', "Linked with Discord account {$discordUser['username']}! You can now join our Discord server.");
-        }
-
-        try {
-            $discord->addGuildMember($discordUser['id'], $accessToken, $user->fullName('FLC'));
-        } catch (RuntimeException $e) {
-            $user->save(); // still keep the link
-
-            report($e->getPrevious() ?? $e);
-
-            return $this->back('error', $e->getMessage());
-        }
-
-        $user->discord_member = true;
         $user->save();
 
-        return $this->back('success', 'You have joined the Discord server!');
+        if ($intent === 'join') {
+            try {
+                $added = $discord->addGuildMember($discordUser['id'], $accessToken, $user->fullName('FLC'));
+            } catch (RuntimeException $e) {
+                report($e->getPrevious() ?? $e);
+
+                return $this->back('error', $e->getMessage());
+            }
+
+            $user->discord_member = true;
+            $user->save();
+            $sync->syncMember($user);
+
+            return $this->back('success', $added ? 'You have joined the Discord server!' : 'You are already in the Discord server.');
+        }
+
+        $done = $refreshed ? 'Discord connection refreshed.' : "Linked with Discord account {$discordUser['username']}!";
+
+        return $this->back('success', $done.' '.match ($sync->syncMember($user)) {
+            DiscordRoleSync::UPDATED => 'Your server roles are up to date.',
+            DiscordRoleSync::NOT_IN_SERVER => 'You can now join our Discord server.',
+            default => 'Your server roles will follow within 10 minutes.',
+        });
     }
 
     public function unlink(Request $request, Discord $discord): RedirectResponse

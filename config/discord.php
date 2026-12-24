@@ -35,8 +35,9 @@ return [
         // Opt-in news roles, by the user_preferences column that turns them on
         'news_roles' => [
             'news_general' => '1528300580697669734',
-            'news_notifications' => '1528300788990869634',
             'ozbays_updates' => '1528300646372081724',
+            'ozserver_updates' => '1585650249840721982',
+            'ozpax_updates' => '1585650199601094686',
         ],
 
         // Given to anyone in the server without a linked account
