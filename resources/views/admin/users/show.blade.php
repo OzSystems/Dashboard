@@ -27,6 +27,32 @@
         </div>
     </section>
 
+    <section class="card">
+        <div class="card-head">
+            <h2>Projects</h2>
+            <p>The sites they have signed in to with OzSystems.</p>
+        </div>
+        @if ($user->sites->isEmpty())
+            <div class="card-body">None yet.</div>
+        @else
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr><th>Project</th><th>First signed in</th><th>Last signed in</th></tr></thead>
+                    <tbody>
+                        @foreach ($user->sites as $site)
+                            <tr>
+                                <td>{{ $site->name }}</td>
+                                @foreach ([$site->pivot->first_signed_in_at, $site->pivot->last_signed_in_at] as $at)
+                                    <td>{{ $at ? Illuminate\Support\Carbon::parse($at)->format('j M Y, H:i').'Z' : 'Unknown' }}</td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+
     @if (auth()->user()->can('suspend users') && ! $user->is(auth()->user()) && $user->roles->every(fn ($role) => auth()->user()->canManageRole($role)))
         <section class="card">
             <div class="card-body discord-account">
