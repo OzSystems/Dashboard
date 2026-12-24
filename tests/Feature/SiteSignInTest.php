@@ -73,7 +73,7 @@ class SiteSignInTest extends TestCase
         config(['discord.api' => 'https://discord.test/api', 'discord.guild_id' => 'guild', 'discord.sync.enabled' => true]);
         Http::fake(['discord.test/*' => Http::response([], 204)]);
         $this->site->update(['discord_role_id' => '12345678901234567']);
-        $user = User::factory()->create(['discord_user_id' => '111', 'discord_member' => true]);
+        $user = User::factory()->create(['discord_user_id' => '111', 'discord_member' => false]); // not known to be in the server yet
 
         $this->signInToSite($user);
         $this->signInToSite($user); // not the first any more
@@ -91,7 +91,6 @@ class SiteSignInTest extends TestCase
         $this->signInToSite(User::factory()->create(['discord_user_id' => '111', 'discord_member' => true])); // the site has no role
         $this->site->update(['discord_role_id' => '12345678901234567']);
         $this->signInToSite(User::factory()->create()); // no Discord
-        $this->signInToSite(User::factory()->create(['discord_user_id' => '222', 'discord_member' => false])); // not in the server
         config(['discord.sync.enabled' => false]);
         $this->signInToSite(User::factory()->create(['discord_user_id' => '333', 'discord_member' => true]));
 

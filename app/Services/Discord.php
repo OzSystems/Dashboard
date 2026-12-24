@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -100,7 +101,12 @@ class Discord
             return self::AUTHORIZED;
         }
 
-        return $response->status() === 400 && $response->json('error') === 'invalid_grant' ? self::REVOKED : self::UNKNOWN;
+        if ($response->status() !== 400 || $response->json('error') !== 'invalid_grant') {
+            return self::UNKNOWN;
+        }
+
+        // They may have relinked since this account was loaded: then only the old sign-in is dead, not the link
+        return $user->fresh()?->discord_refresh_token === $user->discord_refresh_token ? self::REVOKED : self::UNKNOWN;
     }
 
     /**
@@ -126,17 +132,20 @@ class Discord
 
     /**
      * Add the member to the guild (needs the guilds.join scope on $accessToken) with their nickname and member role.
+     * Discord changes nothing for someone already in it.
+     *
+     * @return bool whether they were added; false if they were already in the server
      *
      * @throws RuntimeException
      */
-    public function addGuildMember(string $discordUserId, string $accessToken, string $nickname): void
+    public function addGuildMember(string $discordUserId, string $accessToken, string $nickname): bool
     {
         try {
-            $this->bot()->put($this->guildMemberUrl($discordUserId), array_filter([
+            return $this->bot()->put($this->guildMemberUrl($discordUserId), array_filter([
                 'access_token' => $accessToken,
                 'nick' => mb_substr($nickname, 0, 32),
                 'roles' => array_values(array_filter([config('discord.member_role')])),
-            ]))->throw();
+            ]))->throw()->status() !== 204;
         } catch (RequestException $e) {
             throw new RuntimeException('Could not add you to the Discord server. Please try again.', previous: $e);
         }
@@ -179,16 +188,30 @@ class Discord
         return $members;
     }
 
-    /** @param array<int, string> $roles every Discord role they should have */
-    public function updateGuildMember(string $discordUserId, string $nickname, array $roles): void
+    /** @return array<string, mixed>|null null when they are not in the server */
+    public function guildMember(string $discordUserId): ?array
     {
-        $this->bot()->patch($this->guildMemberUrl($discordUserId), ['nick' => $nickname, 'roles' => $roles])->throw();
+        $response = $this->bot()->get($this->guildMemberUrl($discordUserId));
+
+        return $response->status() === 404 ? null : $response->throw()->json();
+    }
+
+    /** Refused by Discord for anyone whose highest role is above the bot's, and for the server owner. */
+    public function setNickname(string $discordUserId, string $nickname): void
+    {
+        $this->bot()->patch($this->guildMemberUrl($discordUserId), ['nick' => $nickname])->throw();
     }
 
     /** Adds one role to a member, leaving their other roles as they are. */
     public function addGuildMemberRole(string $discordUserId, string $roleId): void
     {
         $this->bot()->put($this->guildMemberUrl($discordUserId).'/roles/'.$roleId)->throw();
+    }
+
+    /** Takes one role off a member, leaving their other roles as they are. */
+    public function removeGuildMemberRole(string $discordUserId, string $roleId): void
+    {
+        $this->bot()->delete($this->guildMemberUrl($discordUserId).'/roles/'.$roleId)->throw();
     }
 
     /** @param array<int, string> $pinging Discord users the message may ping; nobody else is, whatever it says */
@@ -207,9 +230,17 @@ class Discord
         $this->sendMessage((string) $channel, $message);
     }
 
-    private function bot()
+    /** Calls as the bot. When Discord says to slow down, waits as long as it asks (up to 5 seconds) and tries again. */
+    private function bot(): PendingRequest
     {
-        return Http::acceptJson()->withHeaders(['Authorization' => 'Bot '.config('discord.bot_token')]);
+        return Http::acceptJson()
+            ->withHeaders(['Authorization' => 'Bot '.config('discord.bot_token')])
+            ->retry(
+                3,
+                fn (int $attempt, Throwable $e) => (int) ceil(min(5, $e instanceof RequestException ? (float) ($e->response->json('retry_after') ?? 1) : 1) * 1000),
+                fn (Throwable $e) => $e instanceof RequestException && $e->response->status() === 429,
+                throw: false,
+            );
     }
 
     private function guildMemberUrl(string $discordUserId): string

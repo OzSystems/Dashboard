@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('discord:sync-roles')
     ->cron('3-59/10 * * * *')
     ->when(fn () => (bool) config('discord.sync.enabled'))
-    ->withoutOverlapping();
+    ->withoutOverlapping(30); // minutes: a run that was killed holds up the next ones no longer than this
 
 // The weekly ATC roundup, as a direct message from the bot - only once the OzServer key is set
 Schedule::command('discord:atc-roundup')

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DiscordRoleSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,7 +20,7 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, DiscordRoleSync $discord): RedirectResponse
     {
         // Always the signed-in member's own profile - never trust an id from the form
         $data = $request->validate([
@@ -36,6 +37,7 @@ class ProfileController extends Controller
 
         $user->update(['gdpr_subscribed_emails' => $data['gdpr_subscribed_emails']]);
         $user->getUserPreferencesOrCreate()->update(collect($data)->except('gdpr_subscribed_emails')->all());
+        $discord->syncMemberSoon($user); // their nickname and news roles
 
         return redirect()->route('profile.show')->with('success', 'Your profile has been updated.');
     }
