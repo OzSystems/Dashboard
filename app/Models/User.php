@@ -76,6 +76,7 @@ class User extends Authenticatable
             'last_seen' => 'datetime',
             'suspended_at' => 'datetime',
             'sessions_valid_from' => 'datetime',
+            'welcomed_at' => 'datetime',
         ];
     }
 
@@ -137,6 +138,12 @@ class User extends Authenticatable
         $initials = mb_strtoupper(mb_substr((string) $this->fname, 0, 1).mb_substr((string) $this->lname, 0, 1));
 
         return $initials !== '' ? $initials : '?';
+    }
+
+    /** Whether they have yet to click "I understand" on the welcome popup. */
+    public function needsWelcome(): bool
+    {
+        return $this->welcomed_at === null;
     }
 
     public function hasDiscord(): bool

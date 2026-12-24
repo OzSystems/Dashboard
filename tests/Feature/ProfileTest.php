@@ -17,9 +17,9 @@ class ProfileTest extends TestCase
         'gdpr_subscribed_emails' => 1,
         'email_feedback' => 0,
         'news_general' => 1,
-        'news_notifications' => 0,
         'ozbays_updates' => 0,
-        'hoppie_usage' => 0,
+        'ozpax_updates' => 0,
+        'ozserver_updates' => 1,
     ];
 
     protected function setUp(): void
@@ -50,6 +50,8 @@ class ProfileTest extends TestCase
             ->assertSee('janepilot')
             ->assertSee('Join the server')
             ->assertSee('Unlink')
+            ->assertSeeInOrder(['Discord announcements', 'General announcements', 'OzBays updates', 'OzServer updates', 'OzPAX updates'])
+            ->assertDontSee('News articles')
             ->assertSee('cdn.discordapp.com/embed/avatars/', false);
     }
 
@@ -62,7 +64,9 @@ class ProfileTest extends TestCase
         $user->refresh();
         $this->assertTrue($user->gdpr_subscribed_emails);
         $this->assertSame(1, $user->userPreferences->name_format);
-        $this->assertSame(0, $user->userPreferences->hoppie_usage);
+        $this->assertSame(1, $user->userPreferences->hoppie_usage); // changed on OzBays, not here
+        $this->assertSame(0, $user->userPreferences->ozpax_updates);
+        $this->assertSame(1, $user->userPreferences->ozserver_updates);
         $this->assertSame(0, $user->userPreferences->ozbays_updates);
         $this->assertSame($user->fname.' - '.$user->id, $user->fullName('FLC'));
     }

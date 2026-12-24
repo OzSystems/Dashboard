@@ -52,6 +52,8 @@ class SiteSignInTest extends TestCase
         $response = $this->actingAs($user)->get($this->authorizeUrl());
 
         $this->assertStringStartsWith(self::CALLBACK.'?', $response->headers->get('Location'));
+        $this->assertStringNotContainsString('Welcome to OzSystems', $response->getContent());
+        $this->assertTrue($user->fresh()->needsWelcome()); // still to come, when they visit OzSystems itself
         $this->assertSame('the-state', $this->params($response)['state']);
 
         $token = $this->exchange($this->params($response)['code'])->assertOk()->json('access_token');
@@ -61,7 +63,7 @@ class SiteSignInTest extends TestCase
             ->assertJsonPath('account.name.full', "Jane S - {$user->id}")
             ->assertJsonPath('account.roles', ['Maintainer', 'VATSIM Member'])
             ->assertJsonPath('account.attributes', ['approve changes', 'review applications', 'update status', 'view data'])
-            ->assertJsonPath('account.settings', ['hoppie_usage' => 1, 'news_notifications' => 1]);
+            ->assertJsonPath('account.settings', ['hoppie_usage' => 1, 'news_general' => 1]);
         $this->assertNotNull($user->fresh()->last_seen);
         $this->assertStringNotContainsString('Secretname', $me->getContent());
         $this->assertStringNotContainsString('jane@example.com', $me->getContent());
@@ -259,6 +261,38 @@ class SiteSignInTest extends TestCase
         $this->assertFalse($third->json('accounts.0.active'));
         $this->assertSame([], $third->json('accounts.0.roles'));
         $this->assertNotNull($this->site->fresh()->last_synced_at);
+    }
+
+    public function test_a_site_saves_only_its_own_editable_settings(): void
+    {
+        $user = User::factory()->create();
+        $token = $this->siteToken();
+        $url = "/api/v1/accounts/{$user->id}/settings";
+
+        $this->withToken($token)->patchJson($url, ['settings' => ['hoppie_usage' => 0]])
+            ->assertOk()->assertJsonPath('account.cid', $user->id)->assertJsonPath('account.settings.hoppie_usage', 0);
+        $this->assertSame(0, (int) $user->userPreferences()->first()->hoppie_usage);
+
+        foreach (['name_format', 'news_general', 'user_id'] as $other) {
+            $this->withToken($token)->patchJson($url, ['settings' => ['hoppie_usage' => 1, $other => 1]])->assertUnprocessable();
+        }
+        $this->withToken($token)->patchJson($url, ['settings' => ['hoppie_usage' => 'maybe']])->assertUnprocessable();
+        $this->withToken($token)->patchJson('/api/v1/accounts/1/settings', ['settings' => ['hoppie_usage' => 1]])->assertNotFound();
+        $this->assertSame(0, (int) $user->userPreferences()->first()->hoppie_usage);
+
+        $user->forceFill(['suspended_at' => now()])->save();
+        $this->withToken($token)->patchJson($url, ['settings' => ['hoppie_usage' => 1]])->assertForbidden();
+    }
+
+    public function test_settings_cannot_be_saved_by_another_site_or_without_a_sites_token(): void
+    {
+        $user = User::factory()->create();
+        $url = "/api/v1/accounts/{$user->id}/settings";
+        [$ozpax, $secret] = $this->makeSite('ozpax', 'https://ozpax.test/auth/callback', Site::MEMBERS_ALL);
+
+        $this->patchJson($url, ['settings' => ['hoppie_usage' => 0]])->assertUnauthorized();
+        $this->withToken($this->siteToken($ozpax, $secret))->patchJson($url, ['settings' => ['hoppie_usage' => 0]])->assertForbidden();
+        $this->assertSame(1, (int) $user->userPreferences()->first()->hoppie_usage);
     }
 
     public function test_the_sync_is_paged(): void

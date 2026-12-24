@@ -84,6 +84,8 @@ client ID and secret in that site's `.env`.
 3. Every five minutes the site reads `GET /api/v1/accounts` with its own (client credentials) token, following `next`
    with `?after=`. Sites keep this only as a temporary copy, and store nothing
    about a person but their CID.
+   A site can save the few settings it has its own page for (`ozsystems.site_editable_settings`, such as OzBays' Hoppie
+   messages) with `PATCH /api/v1/accounts/{cid}/settings` and that same token.
 
 Sites are sent display names, roles, and only their own attributes and settings. They are never sent emails.
 

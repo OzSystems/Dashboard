@@ -3,7 +3,13 @@
 return [
     // The user_preferences each connected site is sent, by the site's key
     'site_settings' => [
-        'ozbays' => ['hoppie_usage', 'news_notifications'],
+        'ozbays' => ['hoppie_usage', 'news_general'],
+    ],
+
+    // Of those, the on/off settings members change on the site itself, which it saves here. Everything else is only
+    // changed on the profile page.
+    'site_editable_settings' => [
+        'ozbays' => ['hoppie_usage'],
     ],
 
     // Shown on the homepage

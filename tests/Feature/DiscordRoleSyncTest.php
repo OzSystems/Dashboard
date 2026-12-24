@@ -32,7 +32,7 @@ class DiscordRoleSyncTest extends TestCase
                 'enabled' => true,
                 'max_newly_unlinked' => 2,
                 'log_channel' => 'logs',
-                'news_roles' => ['news_general' => '701', 'news_notifications' => '702', 'ozbays_updates' => '703'],
+                'news_roles' => ['news_general' => '701', 'ozserver_updates' => '702', 'ozbays_updates' => '703'],
                 'unlinked_role' => '800',
                 'excluded_ids' => ['999'],
             ],
@@ -259,6 +259,19 @@ class DiscordRoleSyncTest extends TestCase
 
         Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/oauth2/'));
         $this->assertSame('111', $user->fresh()->discord_user_id);
+    }
+
+    public function test_an_updates_choice_gives_its_role_once_that_is_set(): void
+    {
+        config(['discord.sync.news_roles' => ['ozpax_updates' => '704', 'ozserver_updates' => '']]);
+        $this->linked('111');
+        $this->linked('222')->userPreferences->update(['ozpax_updates' => 0]);
+        $this->guild([$this->member('111', ['501']), $this->member('222', ['501', '704'])]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['501', '704'], $this->rolesAfter('111'));
+        $this->assertSame(['501'], $this->rolesAfter('222'));
     }
 
     public function test_a_nickname_discord_refuses_does_not_lose_the_member_their_roles(): void

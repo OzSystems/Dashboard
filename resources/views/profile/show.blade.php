@@ -17,26 +17,20 @@
     $sections = [
         'communications' => [
             'title' => 'Emails',
-            'intro' => 'Choose which emails we can send to '.($user->email ?: 'you').'.',
+            'intro' => 'Choose which emails OzSystems can send to '.($user->email ?: 'you').'.',
             'toggles' => [
-                $toggle('gdpr_subscribed_emails', 'Newsletters & announcements', 'Occasional updates about the Oz projects.', $user->gdpr_subscribed_emails),
-                $toggle('email_feedback', 'Feedback emails', 'Emails from OzBays asking about your experience, at most once a month.', $preferences->email_feedback),
+                $toggle('gdpr_subscribed_emails', 'Newsletters & announcements', 'Occasional news from OzSystems about all of our projects.', $user->gdpr_subscribed_emails),
+                $toggle('email_feedback', 'Feedback emails', 'OzSystems asking how you find our projects, at most once a month.', $preferences->email_feedback),
             ],
         ],
         'news' => [
-            'title' => 'News and announcements',
-            'intro' => 'If you have linked Discord, each of these also controls a Discord role.',
+            'title' => 'Discord announcements',
+            'intro' => $user->hasDiscord() ? 'Choose what you are pinged about in our Discord server.' : 'Link Discord above to be pinged about these in our server.',
             'toggles' => [
-                $toggle('news_general', 'General announcements', 'General OzBays announcements.', $preferences->news_general),
-                $toggle('news_notifications', 'News articles', 'A notification in your OzBays bell menu whenever a news article is published.', $preferences->news_notifications),
-                $toggle('ozbays_updates', 'OzBays updates', 'Changes to the OzBays site and its features.', $preferences->ozbays_updates),
-            ],
-        ],
-        'ozbays' => [
-            'title' => 'OzBays',
-            'intro' => 'Settings used by OzBays.',
-            'toggles' => [
-                $toggle('hoppie_usage', 'Use the Hoppie network', 'OzBays messages you over Hoppie while you are connected to VATSIM. Your aircraft must be connected to Hoppie too.', $preferences->hoppie_usage),
+                $toggle('news_general', 'General announcements', 'News about OzSystems and all of the Oz projects. Also puts new articles in your OzBays bell menu.', $preferences->news_general),
+                $toggle('ozbays_updates', 'OzBays updates', 'Changes to OzBays and its features.', $preferences->ozbays_updates),
+                $toggle('ozserver_updates', 'OzServer updates', 'Changes to OzServer and its features.', $preferences->ozserver_updates),
+                $toggle('ozpax_updates', 'OzPAX updates', 'Changes to OzPAX and its features.', $preferences->ozpax_updates),
             ],
         ],
     ];
@@ -147,6 +141,7 @@
             </div>
         </section>
 
+        <div class="card-columns">
         @foreach ($sections as $id => $section)
             <section class="card" id="{{ $id }}">
                 <div class="card-head">
@@ -173,6 +168,11 @@
                 </div>
             </section>
         @endforeach
+        </div>
+
+        @if ($ozbaysUrl = config('ozsystems.projects.ozbays.url'))
+            <p class="site-settings-note">Looking for Hoppie messages? That is now in your <a href="{{ rtrim($ozbaysUrl, '/') }}/dashboard/my-settings">OzBays settings</a>.</p>
+        @endif
 
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">Save changes</button>
