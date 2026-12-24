@@ -59,13 +59,72 @@ class SiteSignInTest extends TestCase
 
         $me->assertJsonPath('account.cid', $user->id)
             ->assertJsonPath('account.name.full', "Jane S - {$user->id}")
-            ->assertJsonPath('account.roles', ['Maintainer', 'Pilot'])
+            ->assertJsonPath('account.roles', ['Maintainer', 'VATSIM Member'])
             ->assertJsonPath('account.attributes', ['approve changes', 'review applications', 'update status', 'view data'])
             ->assertJsonPath('account.settings', ['hoppie_usage' => 1, 'news_notifications' => 1]);
         $this->assertNotNull($user->fresh()->last_seen);
         $this->assertStringNotContainsString('Secretname', $me->getContent());
         $this->assertStringNotContainsString('jane@example.com', $me->getContent());
         $this->assertTrue($this->site->signedInUsers()->whereKey($user->id)->exists());
+    }
+
+    public function test_the_first_sign_in_to_a_site_gives_its_discord_role_straight_away(): void
+    {
+        config(['discord.api' => 'https://discord.test/api', 'discord.guild_id' => 'guild', 'discord.sync.enabled' => true]);
+        Http::fake(['discord.test/*' => Http::response([], 204)]);
+        $this->site->update(['discord_role_id' => '12345678901234567']);
+        $user = User::factory()->create(['discord_user_id' => '111', 'discord_member' => true]);
+
+        $this->signInToSite($user);
+        $this->signInToSite($user); // not the first any more
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->method() === 'PUT'
+            && $request->url() === 'https://discord.test/api/guilds/guild/members/111/roles/12345678901234567');
+    }
+
+    public function test_no_discord_role_is_given_without_discord_a_site_role_or_the_sync(): void
+    {
+        config(['discord.api' => 'https://discord.test/api', 'discord.guild_id' => 'guild', 'discord.sync.enabled' => true]);
+        Http::fake(['discord.test/*' => Http::response([], 204)]);
+
+        $this->signInToSite(User::factory()->create(['discord_user_id' => '111', 'discord_member' => true])); // the site has no role
+        $this->site->update(['discord_role_id' => '12345678901234567']);
+        $this->signInToSite(User::factory()->create()); // no Discord
+        $this->signInToSite(User::factory()->create(['discord_user_id' => '222', 'discord_member' => false])); // not in the server
+        config(['discord.sync.enabled' => false]);
+        $this->signInToSite(User::factory()->create(['discord_user_id' => '333', 'discord_member' => true]));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_a_discord_failure_does_not_stop_a_sign_in(): void
+    {
+        config(['discord.api' => 'https://discord.test/api', 'discord.guild_id' => 'guild', 'discord.sync.enabled' => true]);
+        Http::fake(['discord.test/*' => Http::response(['message' => 'Missing Permissions'], 403)]);
+        $this->site->update(['discord_role_id' => '12345678901234567']);
+
+        $this->signInToSite(User::factory()->create(['discord_user_id' => '111', 'discord_member' => true]))->assertOk();
+    }
+
+    public function test_only_lead_developers_set_a_sites_discord_role_and_it_must_be_unused(): void
+    {
+        Role::findByName('Developer')->update(['discord_role_id' => '22222222222222222']);
+        $fields = ['name' => 'Ozbays', 'members' => 'all', 'redirect_uris' => self::CALLBACK];
+
+        $staff = User::factory()->create()->assignRole(Role::create(['name' => 'Staff'])->givePermissionTo('manage sites'));
+        $this->actingAs($staff)->put("/admin/sites/{$this->site->id}", $fields + ['discord_role_id' => '11111111111111111'])->assertSessionHasNoErrors();
+        $this->assertNull($this->site->fresh()->discord_role_id);
+
+        $this->actingAs(User::factory()->create()->assignRole('Lead Developer'));
+        $this->put("/admin/sites/{$this->site->id}", $fields + ['discord_role_id' => '22222222222222222'])->assertSessionHasErrors('discord_role_id');
+        $this->put("/admin/sites/{$this->site->id}", $fields + ['discord_role_id' => 'abc'])->assertSessionHasErrors('discord_role_id');
+        $this->put("/admin/sites/{$this->site->id}", $fields + ['discord_role_id' => '11111111111111111'])->assertSessionHasNoErrors();
+        $this->assertSame('11111111111111111', $this->site->fresh()->discord_role_id);
+        $this->get('/admin/sites')->assertSee('11111111111111111');
+
+        // ...and a role can't then take it
+        $this->put('/admin/roles/'.Role::findByName('Developer')->id, ['discord_role_id' => '11111111111111111'])->assertSessionHasErrors('discord_role_id');
     }
 
     public function test_someone_not_signed_in_is_sent_to_vatsim_and_then_automatically_on_to_the_site(): void
@@ -187,13 +246,13 @@ class SiteSignInTest extends TestCase
         $token = $this->siteToken();
 
         $first = $this->withToken($token)->getJson('/api/v1/accounts')->assertOk()->assertJsonPath('next', null);
-        $this->assertSame(['Pilot'], $first->json('accounts.0.roles'));
+        $this->assertSame(['VATSIM Member'], $first->json('accounts.0.roles'));
         $etag = $first->headers->get('ETag');
         $this->withToken($token)->withHeader('If-None-Match', $etag)->getJson('/api/v1/accounts')->assertStatus(304);
 
         $user->assignRole(Role::findByName('Contributor'));
         $second = $this->withToken($token)->withHeader('If-None-Match', $etag)->getJson('/api/v1/accounts')->assertOk();
-        $this->assertSame(['Contributor', 'Pilot'], $second->json('accounts.0.roles'));
+        $this->assertSame(['Contributor', 'VATSIM Member'], $second->json('accounts.0.roles'));
         $this->assertSame(['view data'], $second->json('accounts.0.attributes'));
 
         $user->forceFill(['suspended_at' => now()])->save();
@@ -331,6 +390,16 @@ class SiteSignInTest extends TestCase
         $client->save();
 
         return [Site::create(['key' => $key, 'name' => ucfirst($key), 'members' => $members, 'client_id' => $client->id, 'enabled' => true]), $secret];
+    }
+
+    /** Signs $user in to the site from start to finish, ending with the site reading their account. */
+    private function signInToSite(User $user): TestResponse
+    {
+        Once::flush();
+        $code = $this->params($this->actingAs($user)->get($this->authorizeUrl()))['code'];
+        $token = $this->exchange($code)->json('access_token');
+
+        return $this->withToken($token)->getJson('/api/v1/me');
     }
 
     private function authorizeUrl(array $changes = []): string

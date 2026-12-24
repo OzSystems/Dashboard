@@ -48,6 +48,7 @@ class SiteController extends Controller
                 'name' => $data['name'],
                 'members' => $data['members'],
                 'client_id' => $client->id,
+                'discord_role_id' => $data['discord_role_id'] ?? null,
             ]);
         });
 
@@ -67,7 +68,8 @@ class SiteController extends Controller
         $enabled = $request->boolean('enabled');
 
         DB::transaction(function () use ($site, $data, $enabled) {
-            $site->update(['name' => $data['name'], 'members' => $data['members'], 'enabled' => $enabled]);
+            $site->update(['name' => $data['name'], 'members' => $data['members'], 'enabled' => $enabled]
+                + (array_key_exists('discord_role_id', $data) ? ['discord_role_id' => $data['discord_role_id']] : []));
             $site->client->forceFill([
                 'name' => $data['name'],
                 'redirect_uris' => $data['redirect_uris'],
@@ -112,8 +114,14 @@ class SiteController extends Controller
             'members' => ['required', Rule::in([Site::MEMBERS_ALL, Site::MEMBERS_SIGNED_IN])],
             'redirect_uris' => ['required', 'array', 'max:5'],
             'redirect_uris.*' => ['string', 'max:255', $this->safeRedirect(...)],
+            // Only Lead Developers choose the Discord role, as it could be one with power over the Discord server
+            'discord_role_id' => $request->user()->isLeadDeveloper()
+                ? ['nullable', 'regex:/^\d{17,20}$/', Rule::unique('sites', 'discord_role_id')->ignore($site->id), Rule::unique('roles', 'discord_role_id')]
+                : 'exclude',
         ], [
             'key.regex' => 'The key can only have lower case letters and numbers.',
+            'discord_role_id.regex' => 'A Discord role ID is a 17 to 20 digit number.',
+            'discord_role_id.unique' => 'That Discord role is already used by a role or another site.',
         ]);
     }
 

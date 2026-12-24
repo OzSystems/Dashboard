@@ -13,7 +13,7 @@ return [
     'guild_id' => env('DISCORD_GUILD_ID'),
     'invite_url' => env('DISCORD_INVITE_URL'),
 
-    // Role given when a member joins the server through their profile (OzBays: Pilot / Member)
+    // Role given when a member joins the server through their profile (the VATSIM Member role's Discord role)
     'member_role' => env('DISCORD_MEMBER_ROLE', '1454245409169080512'),
 
     'api' => 'https://discord.com/api/v10',

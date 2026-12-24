@@ -125,6 +125,12 @@ class Discord
         $this->bot()->patch($this->guildMemberUrl($discordUserId), ['nick' => $nickname, 'roles' => $roles])->throw();
     }
 
+    /** Adds one role to a member, leaving their other roles as they are. */
+    public function addGuildMemberRole(string $discordUserId, string $roleId): void
+    {
+        $this->bot()->put($this->guildMemberUrl($discordUserId).'/roles/'.$roleId)->throw();
+    }
+
     public function sendMessage(string $channelId, string $message): void
     {
         $this->bot()->post(config('discord.api').'/channels/'.$channelId.'/messages', ['content' => $message])->throw();

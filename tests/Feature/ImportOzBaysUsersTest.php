@@ -105,7 +105,7 @@ class ImportOzBaysUsersTest extends TestCase
         $this->assertTrue($jane->can('manage events'));
         $this->assertSame('Lead Developer', $jane->highestRole()->name);
 
-        $this->assertTrue(User::find(2222222)->hasRole('Pilot'));
+        $this->assertTrue(User::find(2222222)->hasRole('VATSIM Member'));
         $this->assertSame(2, User::count());
         $this->assertSame(2, DB::table('user_preferences')->count());
     }

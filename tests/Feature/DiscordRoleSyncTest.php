@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Site;
 use App\Models\User;
+use Laravel\Passport\Passport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -32,7 +34,7 @@ class DiscordRoleSyncTest extends TestCase
                 'excluded_ids' => ['999'],
             ],
         ]);
-        Role::findByName('Pilot')->update(['discord_role_id' => '501']);
+        Role::findByName('VATSIM Member')->update(['discord_role_id' => '501']);
         Role::findByName('Developer')->update(['discord_role_id' => '502']);
     }
 
@@ -50,6 +52,25 @@ class DiscordRoleSyncTest extends TestCase
         $this->assertEqualsCanonicalizing(['unmanaged', '501', '502', '503', '701', '702'], $patch['roles']);
         $this->assertSame($user->fullName('FLC'), $patch['nick']);
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request['content'], '1/1 members updated'));
+    }
+
+    public function test_members_get_the_discord_role_of_each_site_they_have_signed_in_to(): void
+    {
+        $ozbays = $this->site('ozbays', '601');
+        $ozserver = $this->site('ozserver', '602');
+        $this->site('ozpax', null);
+
+        $both = $this->linked('111');
+        $ozbays->recordSignIn($both);
+        $ozserver->recordSignIn($both);
+        $none = $this->linked('222'); // signed in nowhere: loses a site role given before
+        $this->guild([$this->member('111', ['501', '701', '702', '703']), $this->member('222', ['501', '701', '702', '703', '602'], $none->fullName('FLC'))]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $patches = $this->patches()->keyBy(fn (Request $request) => basename($request->url()));
+        $this->assertEqualsCanonicalizing(['501', '701', '702', '703', '601', '602'], $patches['111']['roles']);
+        $this->assertEqualsCanonicalizing(['501', '701', '702', '703'], $patches['222']['roles']);
     }
 
     public function test_a_member_who_already_matches_is_left_alone(): void
@@ -142,6 +163,17 @@ class DiscordRoleSyncTest extends TestCase
     private function linked(string $discordId): User
     {
         return User::factory()->create(['discord_user_id' => $discordId])->refresh();
+    }
+
+    private function site(string $key, ?string $discordRoleId): Site
+    {
+        $client = Passport::client()->forceFill([
+            'name' => $key, 'secret' => 'secret', 'redirect_uris' => ["https://{$key}.test/cb"],
+            'grant_types' => ['authorization_code'], 'revoked' => false,
+        ]);
+        $client->save();
+
+        return Site::create(['key' => $key, 'name' => $key, 'client_id' => $client->id, 'discord_role_id' => $discordRoleId]);
     }
 
     private function member(string $id, array $roles = [], ?string $nick = null): array

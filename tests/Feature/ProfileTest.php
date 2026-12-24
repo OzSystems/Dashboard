@@ -36,7 +36,7 @@ class ProfileTest extends TestCase
             ->assertOk()
             ->assertSee('Jane Pilot')
             ->assertSee((string) $user->id)
-            ->assertSee('Pilot')
+            ->assertSee('VATSIM Member')
             ->assertSee('Link Discord');
     }
 
