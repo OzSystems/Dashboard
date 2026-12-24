@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Site;
 use App\Models\User;
 use App\Services\DiscordRoleSync;
 use Illuminate\Http\JsonResponse;
@@ -22,13 +23,18 @@ class UserController extends Controller
     {
         $search = trim((string) $request->query('search'));
         $roleId = (int) $request->query('role');
+        $sites = Site::orderBy('name')->get();
+        $project = (string) $request->query('project');
+        $project = $project === 'none' || $sites->contains('key', $project) ? $project : '';
 
-        $users = User::with('roles', 'userPreferences')
+        $users = User::with(['roles', 'userPreferences', 'sites' => fn ($query) => $query->orderBy('name')])
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('id', 'like', "{$search}%")
                 ->orWhereRaw("concat(coalesce(fname, ''), ' ', coalesce(lname, '')) like ?", ["%{$search}%"])
                 ->orWhere('discord_username', 'like', "%{$search}%")))
             ->when($roleId, fn ($query) => $query->whereHas('roles', fn ($query) => $query->where('roles.id', $roleId)))
+            ->when($project === 'none', fn ($query) => $query->whereDoesntHave('sites'))
+            ->when($project !== '' && $project !== 'none', fn ($query) => $query->whereHas('sites', fn ($query) => $query->where('sites.key', $project)))
             ->orderByDesc('last_seen')
             ->orderBy('id')
             ->paginate(50)
@@ -39,6 +45,8 @@ class UserController extends Controller
             'roles' => Role::orderBy('position')->orderBy('id')->get(),
             'search' => $search,
             'roleId' => $roleId,
+            'sites' => $sites,
+            'project' => $project,
         ]);
     }
 
@@ -72,7 +80,7 @@ class UserController extends Controller
 
     public function show(Request $request, User $user): View
     {
-        $user->load('roles.permissions', 'userPreferences');
+        $user->load(['roles.permissions', 'userPreferences', 'sites' => fn ($query) => $query->orderBy('name')]);
 
         return view('admin.users.show', [
             'user' => $user,

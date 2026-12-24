@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Site;
 use App\Models\User;
 use App\Support\Attributes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -43,9 +45,33 @@ class AdminTest extends TestCase
         $this->actingAs($lead)->get('/admin/users')->assertOk()->assertSee('Janette')->assertSee('Samwise');
         $this->get('/admin/users?search=Janette+Pil')->assertSee('Janette')->assertDontSee('Samwise');
         $this->get("/admin/users?search={$sam->id}")->assertSee('Samwise')->assertDontSee('Janette');
-        $this->get('/admin/users?search=samgee')->assertSee('Samwise')->assertDontSee('Janette');
+        $this->get('/admin/users?search=samgee')->assertSee('aria-label="Linked"', false)->assertSee('Samwise')->assertDontSee('Janette');
         $this->get('/admin/users?role=1')->assertSee((string) $lead->id)->assertDontSee('Janette');
         $this->get("/admin/users/{$jane->id}")->assertOk()->assertSee('Janette Pilotson')->assertSee('Give role');
+    }
+
+    public function test_the_user_list_shows_and_filters_by_connected_projects(): void
+    {
+        [$bays, $pax] = collect(['OzBays', 'OzPAX'])->map(fn (string $name) => Site::create([
+            'key' => strtolower($name), 'name' => $name, 'client_id' => (string) Str::uuid(),
+        ]))->all();
+        $jane = User::factory()->create(['fname' => 'Janette']);
+        $sam = User::factory()->create(['fname' => 'Samwise']);
+        User::factory()->create(['fname' => 'Newbie']);
+        $this->travelTo('2026-12-20 10:30:00', fn () => $bays->recordSignIn($jane));
+        $bays->recordSignIn($sam);
+        $pax->recordSignIn($sam);
+
+        $this->actingAs($this->lead())->get('/admin/users')->assertOk()
+            ->assertSee('alt="OzBays"', false)->assertSee('alt="OzPAX"', false)->assertSee('Newbie');
+        $this->get('/admin/users?project=ozbays')->assertSee('Janette')->assertSee('Samwise')->assertDontSee('Newbie');
+        $this->get('/admin/users?search=Janette')->assertSee('alt="OzBays"', false)->assertDontSee('alt="OzPAX"', false)->assertSee('aria-label="Not linked"', false);
+        $this->get('/admin/users?project=ozpax')->assertSee('Samwise')->assertDontSee('Janette')->assertDontSee('Newbie');
+        $this->get('/admin/users?project=ozpax&search=Janette')->assertDontSee('Samwise')->assertSee('No users found.');
+        $this->get('/admin/users?project=none')->assertSee('Newbie')->assertDontSee('Janette')->assertDontSee('Samwise');
+        $this->get('/admin/users?project=unknown')->assertSee('Janette')->assertSee('Newbie');
+
+        $this->get("/admin/users/{$jane->id}")->assertOk()->assertSee('20 Dec 2026, 10:30Z')->assertSee('OzBays');
     }
 
     public function test_roles_are_given_and_removed(): void

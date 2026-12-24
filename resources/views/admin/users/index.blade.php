@@ -6,7 +6,7 @@
     <div class="page-head">
         <div>
             <h1>Users</h1>
-            <p>{{ $users->total() }} {{ Str::plural('account', $users->total()) }}{{ $search !== '' || $roleId ? ' found' : '' }}, most recently seen first.</p>
+            <p>{{ $users->total() }} {{ Str::plural('account', $users->total()) }}{{ $search !== '' || $roleId || $project !== '' ? ' found' : '' }}, most recently seen first.</p>
         </div>
         @if (auth()->user()->isLeadDeveloper())
             <div class="copy-emails">
@@ -29,13 +29,20 @@
                 <option value="{{ $role->id }}" @selected($role->id === $roleId)>{{ $role->name }}</option>
             @endforeach
         </select>
+        <select name="project" aria-label="Project">
+            <option value="">All projects</option>
+            @foreach ($sites as $site)
+                <option value="{{ $site->key }}" @selected($site->key === $project)>{{ $site->name }}</option>
+            @endforeach
+            <option value="none" @selected($project === 'none')>No projects</option>
+        </select>
         <button type="submit" class="btn btn-ghost">Search</button>
     </form>
 
     <div class="card table-wrap">
         <table class="table">
             <thead>
-                <tr><th>CID</th><th>Name</th><th>Roles</th><th>Discord</th><th>Last seen</th><th><span aria-label="Actions"></span></th></tr>
+                <tr><th>CID</th><th>Name</th><th>Roles</th><th>Projects</th><th>Discord</th><th>Last seen</th><th><span aria-label="Actions"></span></th></tr>
             </thead>
             <tbody>
                 @forelse ($users as $user)
@@ -51,7 +58,24 @@
                                 @endforelse
                             </div>
                         </td>
-                        <td>{{ $user->discord_username ?? 'Not linked' }}</td>
+                        <td>
+                            <div class="badges">
+                                @foreach ($user->sites as $site)
+                                    @if ($logo = config("ozsystems.projects.{$site->key}.logo"))
+                                        <img src="{{ asset($logo) }}" class="project-icon" width="26" height="26" alt="{{ $site->name }}" title="{{ $site->name }}">
+                                    @else
+                                        <span class="badge">{{ $site->name }}</span>
+                                    @endif
+                                @endforeach
+                            </div>
+                        </td>
+                        <td>
+                            @if ($user->hasDiscord())
+                                <span class="linked" role="img" aria-label="Linked" title="{{ $user->discord_username ?? 'Linked' }}">&#10003;</span>
+                            @else
+                                <span class="not-linked" role="img" aria-label="Not linked" title="Not linked">&#10007;</span>
+                            @endif
+                        </td>
                         <td>{{ $user->last_seen ? $user->last_seen->format('j M Y, H:i').'Z' : 'Never' }}</td>
                         <td>
                             @can('view user data')
@@ -60,7 +84,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6">No users found.</td></tr>
+                    <tr><td colspan="7">No users found.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -345,6 +345,9 @@ main { flex: 1; padding: 2.5rem 0 4rem; }
 .table .desc { display: block; color: var(--muted); font-size: .85rem; }
 
 .badges { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.project-icon { width: 26px; height: 26px; object-fit: contain; }
+.linked { color: var(--teal); font-weight: 700; }
+.not-linked { color: var(--danger, #f87171); font-weight: 700; }
 .badge form { margin: 0; display: inline; }
 .badge button { background: none; border: 0; padding: 0 0 0 .2rem; color: inherit; font: inherit; cursor: pointer; }
 
@@ -409,3 +412,4 @@ code.secret {
 .prose strong { color: var(--paper); }
 .copy-emails-buttons { display: flex; gap: .5rem; flex-wrap: wrap; }
 .copied-emails { display: block; width: min(100%, 420px); margin-top: .5rem; font-size: .85rem; }
+.copied-emails[hidden] { display: none; }
