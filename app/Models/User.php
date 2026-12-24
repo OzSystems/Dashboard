@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -21,7 +22,7 @@ class User extends Authenticatable
     use HasFactory, HasRoles, Notifiable;
 
     /** Role every new account starts with. */
-    public const DEFAULT_ROLE = 'Pilot';
+    public const DEFAULT_ROLE = 'VATSIM Member';
 
     /** Always has every attribute. */
     public const LEAD_ROLE = 'Lead Developer';
@@ -141,6 +142,12 @@ class User extends Authenticatable
     public function userPreferences(): HasOne
     {
         return $this->hasOne(UserPreference::class, 'user_id', 'id');
+    }
+
+    /** The sites this member has signed in to. */
+    public function sites(): BelongsToMany
+    {
+        return $this->belongsToMany(Site::class)->withPivot('first_signed_in_at', 'last_signed_in_at');
     }
 
     public function getUserPreferencesOrCreate(): UserPreference

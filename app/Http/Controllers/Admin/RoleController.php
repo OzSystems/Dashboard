@@ -103,11 +103,12 @@ class RoleController extends Controller
         $data = $request->validate([
             'name' => [Rule::requiredIf(! $builtIn), 'string', 'max:50', Rule::unique('roles', 'name')->ignore($role->id)],
             'description' => 'nullable|string|max:255',
-            'discord_role_id' => ['nullable', 'regex:/^\d{17,20}$/', Rule::unique('roles', 'discord_role_id')->ignore($role->id)],
+            'discord_role_id' => ['nullable', 'regex:/^\d{17,20}$/', Rule::unique('roles', 'discord_role_id')->ignore($role->id), Rule::unique('sites', 'discord_role_id')],
             'attributes' => 'array',
             'attributes.*' => 'integer|exists:permissions,id',
         ], [
             'discord_role_id.regex' => 'A Discord role ID is a 17 to 20 digit number.',
+            'discord_role_id.unique' => 'That Discord role is already used by another role or a site.',
         ]);
 
         $user = $request->user();

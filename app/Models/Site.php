@@ -18,7 +18,7 @@ class Site extends Model
     /** Receives only people who have signed in to the site. */
     public const MEMBERS_SIGNED_IN = 'signed_in';
 
-    protected $fillable = ['key', 'name', 'members', 'enabled', 'client_id', 'last_synced_at'];
+    protected $fillable = ['key', 'name', 'members', 'enabled', 'client_id', 'last_synced_at', 'discord_role_id'];
 
     protected function casts(): array
     {
@@ -47,12 +47,15 @@ class Site extends Model
         );
     }
 
-    public function recordSignIn(User $user): void
+    /** @return bool whether this is the member's first sign-in to the site */
+    public function recordSignIn(User $user): bool
     {
         $this->signedInUsers()->syncWithoutDetaching([$user->id]);
 
         $pivot = $this->signedInUsers()->newPivotQuery()->where('user_id', $user->id);
-        (clone $pivot)->whereNull('first_signed_in_at')->update(['first_signed_in_at' => now()]);
+        $first = (clone $pivot)->whereNull('first_signed_in_at')->update(['first_signed_in_at' => now()]) > 0;
         $pivot->update(['last_signed_in_at' => now()]);
+
+        return $first;
     }
 }

@@ -141,7 +141,7 @@ class AdminTest extends TestCase
 
         $this->assertSame([4, 1, 3, 2, 99], $this->order());
         $this->assertSame('Developer', $user->fresh()->highestRole()->name);
-        $this->get('/admin/roles')->assertSeeInOrder(['Move Developer up', 'Move Lead Developer up', 'Move Contributor up', 'Move Maintainer up', 'Move Pilot up']);
+        $this->get('/admin/roles')->assertSeeInOrder(['Move Developer up', 'Move Lead Developer up', 'Move Contributor up', 'Move Maintainer up', 'Move VATSIM Member up']);
     }
 
     public function test_an_incomplete_or_invalid_role_order_is_not_saved(): void
@@ -187,7 +187,7 @@ class AdminTest extends TestCase
     public function test_invalid_roles_are_rejected(): void
     {
         $this->actingAs($this->lead())
-            ->post('/admin/roles', ['name' => 'Pilot', 'discord_role_id' => 'abc', 'attributes' => [99999]])
+            ->post('/admin/roles', ['name' => 'VATSIM Member', 'discord_role_id' => 'abc', 'attributes' => [99999]])
             ->assertSessionHasErrors(['name', 'discord_role_id', 'attributes.0']);
     }
 

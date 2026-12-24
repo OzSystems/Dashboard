@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -10,7 +11,8 @@ use Spatie\Permission\Models\Role;
 use Throwable;
 
 /**
- * Makes Discord roles and nicknames match accounts here. Anyone in the server without a linked account gets the
+ * Makes Discord roles and nicknames match accounts here: their roles' Discord roles, their news roles, and the
+ * Discord role of each site they have signed in to. Anyone in the server without a linked account gets the
  * "not linked" role and their own Discord username. Discord roles that are not managed here are left alone.
  * (Moved here from OzBays' DiscordRoleSync job.)
  */
@@ -31,10 +33,11 @@ class DiscordRoleSync
         $excluded = array_map('strval', $config['excluded_ids']);
 
         $managed = Role::whereNotNull('discord_role_id')->pluck('discord_role_id')
+            ->merge(Site::whereNotNull('discord_role_id')->pluck('discord_role_id'))
             ->merge(array_values($newsRoles))->push($unlinkedRole)
             ->map(fn ($id) => (string) $id)->filter()->unique()->values()->all();
 
-        $users = User::whereNotNull('discord_user_id')->with('roles', 'userPreferences')->get()
+        $users = User::whereNotNull('discord_user_id')->with('roles', 'userPreferences', 'sites')->get()
             ->keyBy(fn (User $user) => (string) $user->discord_user_id);
 
         // Work out every change before making any
@@ -102,12 +105,33 @@ class DiscordRoleSync
     }
 
     /**
+     * Gives a member a site's Discord role straight away, on their first sign-in to it, rather than at the next
+     * hourly run. Only where the sync is on, so a copy of OzSystems elsewhere never touches the server. A failure
+     * is logged and left to the hourly run.
+     */
+    public function giveSiteRole(User $user, Site $site): void
+    {
+        if (! config('discord.sync.enabled') || ! $site->discord_role_id || ! $user->discord_user_id || ! $user->discord_member) {
+            return;
+        }
+
+        try {
+            $this->discord->addGuildMemberRole((string) $user->discord_user_id, (string) $site->discord_role_id);
+        } catch (Throwable $e) {
+            Log::error("Could not give {$user->id} the {$site->key} Discord role: {$e->getMessage()}");
+        }
+    }
+
+    /**
      * @param  array<string, string>  $newsRoles
      * @return array<int, string>
      */
     private function targetRoles(User $user, array $newsRoles): array
     {
-        $roles = $user->roles->pluck('discord_role_id')->filter()->map(fn ($id) => (string) $id)->all();
+        $roles = $user->roles->pluck('discord_role_id')
+            // One for each site they have signed in to, so the server can see who uses what
+            ->merge($user->sites->pluck('discord_role_id'))
+            ->filter()->map(fn ($id) => (string) $id)->all();
 
         foreach ($newsRoles as $preference => $discordRole) {
             if ((int) $user->userPreferences?->{$preference} === 1) {

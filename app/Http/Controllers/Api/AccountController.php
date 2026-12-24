@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\DiscordRoleSync;
 use App\Support\SiteAccount;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,9 +19,14 @@ class AccountController extends Controller
         $site = $request->attributes->get('site');
         $user = $request->attributes->get('account');
 
-        $site->recordSignIn($user);
+        $first = $site->recordSignIn($user);
         $user->forceFill(['last_seen' => now()])->saveQuietly(); // sites do not keep their own
         Log::info("{$user->id} signed in to {$site->key}");
+
+        // The site's Discord role, once the site has its answer, so Discord never slows a sign-in down
+        if ($first) {
+            defer(fn () => app(DiscordRoleSync::class)->giveSiteRole($user, $site));
+        }
 
         return response()->json([
             'account' => (new SiteAccount($site))->make($user->load(SiteAccount::RELATIONS)),

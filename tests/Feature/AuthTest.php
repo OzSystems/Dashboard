@@ -68,7 +68,7 @@ class AuthTest extends TestCase
         $this->assertNotNull($user);
         $this->assertSame('Jane', $user->fname);
         $this->assertSame('jane@example.com', $user->email);
-        $this->assertTrue($user->hasRole('Pilot'));
+        $this->assertTrue($user->hasRole('VATSIM Member'));
         $this->assertNotNull($user->userPreferences);
         $this->assertAuthenticatedAs($user);
     }
