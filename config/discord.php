@@ -42,6 +42,14 @@ return [
         // Given to anyone in the server without a linked account
         'unlinked_role' => '1528300889008373910',
 
+        // A hidden role for everyone the bot's /relink is for: members not linked, and linked members whose Discord
+        // sign-in is not kept here yet. Blank for none. The bot's DISCORD_RELINK_ROLE must be the same role.
+        'relink_role' => env('DISCORD_RELINK_ROLE', '1585572054155923538'),
+
+        // Where members are told they have lost access when their DMs are closed: a channel only members with the
+        // not-linked role can see. Blank for DMs only.
+        'unlinked_channel' => env('DISCORD_UNLINKED_CHANNEL', '1585571106926891080'),
+
         // Never touched: Discord does not let bots edit the server owner, and the bot leaves itself alone
         'excluded_ids' => [
             '1448828624621928508', // bot

@@ -59,6 +59,8 @@ class User extends Authenticatable
 
     protected $hidden = [
         'remember_token',
+        'discord_access_token',
+        'discord_refresh_token',
     ];
 
     protected function casts(): array
@@ -68,6 +70,9 @@ class User extends Authenticatable
             'deleted' => 'boolean',
             'display_cid_only' => 'boolean',
             'discord_member' => 'boolean',
+            'discord_access_token' => 'encrypted',
+            'discord_refresh_token' => 'encrypted',
+            'discord_token_expires_at' => 'datetime',
             'last_seen' => 'datetime',
             'suspended_at' => 'datetime',
             'sessions_valid_from' => 'datetime',
@@ -137,6 +142,39 @@ class User extends Authenticatable
     public function hasDiscord(): bool
     {
         return $this->discord_user_id !== null;
+    }
+
+    /**
+     * Whether OzSystems keeps the member's Discord sign-in, so the role sync can tell if they take it away. Members
+     * who linked before it was kept have none until they next link or sign in with Discord.
+     */
+    public function hasStoredDiscordAuthorization(): bool
+    {
+        return $this->discord_user_id !== null && $this->discord_refresh_token !== null;
+    }
+
+    /** @param array{access_token: string, refresh_token?: string, expires_in?: int} $tokens from Discord's token endpoint */
+    public function rememberDiscordAuthorization(array $tokens): void
+    {
+        $this->forceFill([
+            'discord_access_token' => $tokens['access_token'],
+            'discord_refresh_token' => $tokens['refresh_token'] ?? null,
+            'discord_token_expires_at' => now()->addSeconds((int) ($tokens['expires_in'] ?? 604800)),
+        ]);
+    }
+
+    /** Unlinks Discord: the account, the server membership flag and the kept sign-in. Not saved. */
+    public function forgetDiscord(): void
+    {
+        $this->forceFill([
+            'discord_user_id' => null,
+            'discord_username' => null,
+            'discord_avatar' => null,
+            'discord_member' => false,
+            'discord_access_token' => null,
+            'discord_refresh_token' => null,
+            'discord_token_expires_at' => null,
+        ]);
     }
 
     public function userPreferences(): HasOne

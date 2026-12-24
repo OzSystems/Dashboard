@@ -160,6 +160,131 @@ class DiscordRoleSyncTest extends TestCase
         $this->assertStringEndsWith('/members/1001', $this->patches()->sole()->url());
     }
 
+    public function test_a_member_who_takes_ozsystems_off_discord_is_unlinked_given_only_the_not_linked_roles_and_told_by_dm(): void
+    {
+        config(['discord.sync.relink_role' => '850']);
+        $user = $this->keptSignIn($this->linked('111'));
+        $this->discordWith([$this->member('111', ['501', '701', 'unmanaged'])], [
+            'GET /oauth2/@me' => fn () => Http::response(['message' => '401: Unauthorized'], 401),
+            'POST /oauth2/token' => fn () => Http::response(['error' => 'invalid_grant'], 400),
+            'POST /users/@me/channels' => fn () => Http::response(['id' => 'dm1']),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $user->refresh();
+        $this->assertNull($user->discord_user_id);
+        $this->assertNull($user->discord_refresh_token);
+        $this->assertEqualsCanonicalizing(['unmanaged', '800', '850'], $this->patches()->sole()['roles']);
+        $dm = $this->posts('/channels/dm1/messages')->sole();
+        $this->assertStringContainsString('restricted', $dm['content']);
+        $this->assertStringContainsString(route('profile.discord.refresh'), $dm['content']);
+    }
+
+    public function test_a_member_with_dms_closed_is_told_in_the_not_linked_channel_with_only_them_pinged(): void
+    {
+        config(['discord.sync.unlinked_channel' => '900']);
+        $this->keptSignIn($this->linked('111'));
+        $this->discordWith([$this->member('111', ['501'])], [
+            'GET /oauth2/@me' => fn () => Http::response([], 401),
+            'POST /oauth2/token' => fn () => Http::response(['error' => 'invalid_grant'], 400),
+            'POST /users/@me/channels' => fn () => Http::response(['id' => 'dm1']),
+            'POST /channels/dm1/messages' => fn () => Http::response(['code' => 50007, 'message' => 'Cannot send messages to this user'], 403),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $post = $this->posts('/channels/900/messages')->sole();
+        $this->assertStringStartsWith('<@111> ', $post['content']);
+        $this->assertSame(['parse' => [], 'users' => ['111']], $post['allowed_mentions']);
+    }
+
+    public function test_a_member_is_left_alone_when_discord_cannot_say_whether_their_sign_in_still_works(): void
+    {
+        $user = $this->keptSignIn($this->linked('111'));
+        $this->discordWith([$this->member('111', ['501', '701', '702', '703'], $user->fullName('FLC'))], [
+            'GET /oauth2/@me' => fn () => Http::response([], 500),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertSame('111', $user->fresh()->discord_user_id);
+        $this->assertCount(0, $this->patches());
+        $this->assertCount(0, $this->posts('/users/@me/channels'));
+    }
+
+    public function test_the_relink_role_goes_to_members_not_linked_and_to_those_whose_sign_in_is_not_kept(): void
+    {
+        config(['discord.sync.relink_role' => '850']);
+        $this->linked('111'); // linked before sign-ins were kept
+        $this->keptSignIn($this->linked('222'));
+        $this->discordWith([$this->member('111'), $this->member('222'), $this->member('333')], [
+            'GET /oauth2/@me' => fn () => Http::response(['user' => ['id' => '222']]),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $patches = $this->patches()->keyBy(fn (Request $request) => basename($request->url()));
+        $this->assertContains('850', $patches['111']['roles']);
+        $this->assertNotContains('850', $patches['222']['roles']);
+        $this->assertEqualsCanonicalizing(['800', '850'], $patches['333']['roles']);
+        $this->assertCount(0, $this->posts('/users/@me/channels')); // 333 has only just joined: nothing to tell them
+    }
+
+    public function test_a_sign_in_about_to_run_out_is_renewed_and_kept(): void
+    {
+        $user = $this->keptSignIn($this->linked('111'), expiresIn: 3600);
+        $this->discordWith([$this->member('111', ['501', '701', '702', '703'], $user->fullName('FLC'))], [
+            'POST /oauth2/token' => fn () => Http::response(['access_token' => 'new-access', 'refresh_token' => 'new-refresh', 'expires_in' => 604800]),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $user->refresh();
+        $this->assertSame('new-refresh', $user->discord_refresh_token);
+        $this->assertTrue($user->discord_token_expires_at->isAfter(now()->addDays(6)));
+    }
+
+    public function test_a_dry_run_does_not_check_sign_ins(): void
+    {
+        $user = $this->keptSignIn($this->linked('111'));
+        $this->discordWith([$this->member('111')]);
+
+        $this->artisan('discord:sync-roles', ['--dry-run' => true])->assertSuccessful();
+
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/oauth2/'));
+        $this->assertSame('111', $user->fresh()->discord_user_id);
+    }
+
+    private function keptSignIn(User $user, int $expiresIn = 259200): User
+    {
+        $user->rememberDiscordAuthorization(['access_token' => "access{$user->discord_user_id}", 'refresh_token' => 'refresh', 'expires_in' => $expiresIn]);
+        $user->save();
+
+        return $user;
+    }
+
+    /** @param array<string, callable> $routes 'METHOD /path' => fn () => response; everything else as guild() */
+    private function discordWith(array $members, array $routes = []): void
+    {
+        Http::fake(function (Request $request) use ($members, $routes) {
+            foreach ($routes as $route => $respond) {
+                [$method, $path] = explode(' ', $route, 2);
+
+                if ($request->method() === $method && str_contains($request->url(), $path)) {
+                    return $respond();
+                }
+            }
+
+            return $request->method() === 'GET' ? Http::response($members) : Http::response([]);
+        });
+    }
+
+    private function posts(string $path)
+    {
+        return Http::recorded(fn (Request $request) => $request->method() === 'POST' && str_contains($request->url(), $path))->map(fn ($pair) => $pair[0]);
+    }
+
     private function linked(string $discordId): User
     {
         return User::factory()->create(['discord_user_id' => $discordId])->refresh();
