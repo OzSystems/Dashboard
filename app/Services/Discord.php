@@ -2,15 +2,23 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 /**
  * Discord OAuth2 (user) and bot calls used for signing in, linking accounts and joining the server.
  */
 class Discord
 {
+    public const AUTHORIZED = 'authorized';
+
+    public const REVOKED = 'revoked';
+
+    public const UNKNOWN = 'unknown';
+
     public function authorizeUrl(string $redirectUri, string $scope, string $state): string
     {
         return 'https://discord.com/oauth2/authorize?'.http_build_query([
@@ -24,23 +32,75 @@ class Discord
     }
 
     /**
-     * Swap an authorization code for an access token.
+     * Swap an authorization code for the member's Discord sign-in: access_token, refresh_token and expires_in.
+     *
+     * @return array{access_token: string, refresh_token?: string, expires_in?: int}
      *
      * @throws RuntimeException
      */
-    public function accessToken(string $code, string $redirectUri): string
+    public function tokens(string $code, string $redirectUri): array
     {
         try {
-            return (string) Http::asForm()->post(config('discord.api').'/oauth2/token', [
+            $tokens = Http::asForm()->acceptJson()->post(config('discord.api').'/oauth2/token', [
                 'client_id' => config('discord.client_id'),
                 'client_secret' => config('discord.client_secret'),
                 'grant_type' => 'authorization_code',
                 'code' => $code,
                 'redirect_uri' => $redirectUri,
-            ])->throw()->json('access_token');
+            ])->throw()->json();
         } catch (RequestException $e) {
             throw new RuntimeException('Discord could not verify your account. Please try again.', previous: $e);
         }
+
+        if (empty($tokens['access_token'])) {
+            throw new RuntimeException('Discord could not verify your account. Please try again.');
+        }
+
+        return $tokens;
+    }
+
+    /**
+     * Whether a member's kept Discord sign-in still works: AUTHORIZED, REVOKED (they took OzSystems off their
+     * Authorised Apps) or UNKNOWN (Discord could not say; leave them as they are). A sign-in about to run out is
+     * renewed, and the new one saved.
+     */
+    public function checkAuthorization(User $user): string
+    {
+        if (! $user->hasStoredDiscordAuthorization()) {
+            return self::UNKNOWN;
+        }
+
+        try {
+            if ($user->discord_token_expires_at?->isAfter(now()->addDay())) {
+                $response = Http::acceptJson()->withToken((string) $user->discord_access_token)->get(config('discord.api').'/oauth2/@me');
+
+                if ($response->successful()) {
+                    return (string) $response->json('user.id') === (string) $user->discord_user_id ? self::AUTHORIZED : self::UNKNOWN;
+                }
+                if ($response->status() !== 401) {
+                    return self::UNKNOWN;
+                }
+                // Refused: renewing settles whether it was taken away or has just run out early
+            }
+
+            $response = Http::asForm()->acceptJson()->post(config('discord.api').'/oauth2/token', [
+                'client_id' => config('discord.client_id'),
+                'client_secret' => config('discord.client_secret'),
+                'grant_type' => 'refresh_token',
+                'refresh_token' => $user->discord_refresh_token,
+            ]);
+        } catch (Throwable) {
+            return self::UNKNOWN;
+        }
+
+        if ($response->successful() && $response->json('access_token')) {
+            $user->rememberDiscordAuthorization($response->json());
+            $user->save();
+
+            return self::AUTHORIZED;
+        }
+
+        return $response->status() === 400 && $response->json('error') === 'invalid_grant' ? self::REVOKED : self::UNKNOWN;
     }
 
     /**
@@ -131,9 +191,13 @@ class Discord
         $this->bot()->put($this->guildMemberUrl($discordUserId).'/roles/'.$roleId)->throw();
     }
 
-    public function sendMessage(string $channelId, string $message): void
+    /** @param array<int, string> $pinging Discord users the message may ping; nobody else is, whatever it says */
+    public function sendMessage(string $channelId, string $message, array $pinging = []): void
     {
-        $this->bot()->post(config('discord.api').'/channels/'.$channelId.'/messages', ['content' => $message])->throw();
+        $this->bot()->post(config('discord.api').'/channels/'.$channelId.'/messages', [
+            'content' => $message,
+            'allowed_mentions' => ['parse' => [], 'users' => array_values($pinging)],
+        ])->throw();
     }
 
     /** A direct message from the bot: Discord opens (or finds) the DM channel with the user, then it is posted there. */

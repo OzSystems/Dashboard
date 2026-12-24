@@ -123,6 +123,7 @@ class AuthTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
         $this->assertSame('janepilot', $user->fresh()->discord_username);
+        $this->assertSame('token', $user->fresh()->discord_access_token); // kept for the role sync
     }
 
     public function test_discord_login_rejects_an_unlinked_account(): void

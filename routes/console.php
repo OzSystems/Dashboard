@@ -2,9 +2,10 @@
 
 use Illuminate\Support\Facades\Schedule;
 
-// Discord roles and nicknames, hourly - only where DISCORD_SYNC_ENABLED is on
+// Discord roles and nicknames, every 10 minutes (:03, :13, ...: clear of the sites' five-minute syncs) - only where
+// DISCORD_SYNC_ENABLED is on
 Schedule::command('discord:sync-roles')
-    ->hourlyAt(10)
+    ->cron('3-59/10 * * * *')
     ->when(fn () => (bool) config('discord.sync.enabled'))
     ->withoutOverlapping();
 

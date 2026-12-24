@@ -94,8 +94,14 @@
                         @else
                             <span>Linked, not in the Discord server yet</span>
                         @endif
+                        @unless ($user->hasStoredDiscordAuthorization())
+                            <span>Refresh your connection once to keep your server access up to date. Nothing else changes.</span>
+                        @endunless
                     </div>
                     <div class="actions">
+                        @unless ($user->hasStoredDiscordAuthorization())
+                            <a href="{{ route('profile.discord.refresh') }}" class="btn btn-discord btn-sm">Refresh Discord connection</a>
+                        @endunless
                         @unless ($user->discord_member)
                             <a href="{{ route('profile.discord.join') }}" class="btn btn-discord btn-sm">Join the server</a>
                         @endunless

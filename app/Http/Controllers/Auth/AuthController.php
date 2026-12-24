@@ -68,7 +68,8 @@ class AuthController extends Controller
         }
 
         try {
-            $discordUser = $discord->user($discord->accessToken($request->string('code'), route('auth.discord.callback')));
+            $tokens = $discord->tokens($request->string('code'), route('auth.discord.callback'));
+            $discordUser = $discord->user($tokens['access_token']);
         } catch (RuntimeException $e) {
             report($e->getPrevious() ?? $e);
 
@@ -81,10 +82,12 @@ class AuthController extends Controller
             return redirect()->route('login')->with('error', 'That Discord account is not linked to an OzSystems account yet. Sign in with VATSIM first, then link Discord from your profile.');
         }
 
-        $user->update([
+        // Kept, so the role sync can tell if they later take OzSystems off their Discord account
+        $user->rememberDiscordAuthorization($tokens);
+        $user->fill([
             'discord_username' => $discordUser['username'],
             'discord_avatar' => Discord::avatarUrl($discordUser),
-        ]);
+        ])->save();
 
         return $this->signIn($request, $user);
     }

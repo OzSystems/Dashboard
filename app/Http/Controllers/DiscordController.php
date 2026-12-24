@@ -10,19 +10,31 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Linking a Discord account to the signed-in member, joining the Discord server, and unlinking.
- * Linking and joining share one callback; the session remembers which one was started.
+ * Linking a Discord account to the signed-in member, refreshing the link, joining the Discord server, and unlinking.
+ * They share one callback; the session remembers which one was started. Each keeps the member's Discord sign-in, so
+ * the role sync can tell if they later take OzSystems off their Discord account.
  */
 class DiscordController extends Controller
 {
     private const INTENTS = [
         'link' => 'identify',
+        'refresh' => 'identify',
         'join' => 'identify guilds.join',
     ];
 
     public function link(Request $request, Discord $discord): RedirectResponse
     {
         return $this->redirectToDiscord($request, $discord, 'link');
+    }
+
+    /**
+     * Where the bot's /relink sends people: Discord's approval again (skipped by Discord for anyone who has approved
+     * before), which keeps their sign-in and gets their server access back at the next role sync. Links Discord for
+     * anyone who has not yet.
+     */
+    public function refresh(Request $request, Discord $discord): RedirectResponse
+    {
+        return $this->redirectToDiscord($request, $discord, 'refresh');
     }
 
     public function join(Request $request, Discord $discord): RedirectResponse
@@ -40,7 +52,8 @@ class DiscordController extends Controller
         }
 
         try {
-            $accessToken = $discord->accessToken($request->string('code'), route('profile.discord.callback'));
+            $tokens = $discord->tokens($request->string('code'), route('profile.discord.callback'));
+            $accessToken = $tokens['access_token'];
             $discordUser = $discord->user($accessToken);
         } catch (RuntimeException $e) {
             report($e->getPrevious() ?? $e);
@@ -55,13 +68,22 @@ class DiscordController extends Controller
             return $this->back('error', 'This Discord account has already been linked by another member.');
         }
 
+        $refreshed = $user->discord_user_id === (string) $discordUser['id'];
+
         $user->fill([
             'discord_user_id' => $discordUser['id'],
             'discord_username' => $discordUser['username'],
             'discord_avatar' => Discord::avatarUrl($discordUser),
         ]);
+        $user->rememberDiscordAuthorization($tokens);
 
-        if ($intent === 'link') {
+        if ($intent === 'refresh' && $refreshed) {
+            $user->save();
+
+            return $this->back('success', 'Discord connection refreshed. Any server access you lost comes back within the hour.');
+        }
+
+        if ($intent !== 'join') {
             $user->save();
 
             return $this->back('success', "Linked with Discord account {$discordUser['username']}! You can now join our Discord server.");
@@ -95,12 +117,8 @@ class DiscordController extends Controller
             }
         }
 
-        $user->update([
-            'discord_user_id' => null,
-            'discord_username' => null,
-            'discord_avatar' => null,
-            'discord_member' => false,
-        ]);
+        $user->forgetDiscord();
+        $user->save();
 
         return $this->back('success', 'Discord account unlinked.');
     }

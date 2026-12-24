@@ -45,6 +45,7 @@ Route::prefix('profile')->middleware('auth')->group(function () {
     Route::put('/', [ProfileController::class, 'update'])->name('profile.update');
 
     Route::get('/discord/link', [DiscordController::class, 'link'])->name('profile.discord.link');
+    Route::get('/discord/refresh', [DiscordController::class, 'refresh'])->name('profile.discord.refresh');
     Route::get('/discord/join', [DiscordController::class, 'join'])->name('profile.discord.join');
     Route::get('/discord/callback', [DiscordController::class, 'callback'])->name('profile.discord.callback');
     Route::post('/discord/unlink', [DiscordController::class, 'unlink'])->name('profile.discord.unlink');

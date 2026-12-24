@@ -144,10 +144,58 @@ class ProfileTest extends TestCase
         Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_ends_with($request->url(), "/members/{$discordId}"));
     }
 
+    public function test_linking_keeps_the_discord_sign_in_encrypted(): void
+    {
+        $user = User::factory()->create();
+        $this->fakeDiscord(['id' => '555', 'username' => 'janepilot', 'avatar' => null]);
+
+        $this->actingAs($user)
+            ->withSession(['discord_oauth' => ['intent' => 'link', 'state' => 'abc']])
+            ->get('/profile/discord/callback?code=xyz&state=abc');
+
+        $user->refresh();
+        $this->assertTrue($user->hasStoredDiscordAuthorization());
+        $this->assertSame('refresh', $user->discord_refresh_token);
+        $this->assertNotSame('refresh', \DB::table('users')->where('id', $user->id)->value('discord_refresh_token'));
+        $this->assertArrayNotHasKey('discord_refresh_token', $user->toArray());
+    }
+
+    public function test_a_member_linked_before_sign_ins_were_kept_is_offered_a_refresh_that_keeps_one(): void
+    {
+        $user = User::factory()->create(['discord_user_id' => '555', 'discord_username' => 'janepilot']);
+
+        $this->actingAs($user)->get('/profile')->assertSee('Refresh Discord connection');
+
+        $this->get('/profile/discord/refresh')->assertRedirectContains('discord.com/oauth2/authorize');
+        $state = session('discord_oauth.state');
+        $this->fakeDiscord(['id' => '555', 'username' => 'janepilot', 'avatar' => null]);
+        $this->get("/profile/discord/callback?code=xyz&state={$state}")->assertSessionHas('success', fn ($message) => str_contains($message, 'refreshed'));
+
+        $this->assertTrue($user->fresh()->hasStoredDiscordAuthorization());
+        $this->get('/profile')->assertDontSee('Refresh Discord connection');
+    }
+
+    public function test_relinking_asks_someone_not_signed_in_to_sign_in_first_and_comes_back(): void
+    {
+        $this->get('/profile/discord/refresh')->assertRedirect('/login');
+    }
+
+    public function test_unlinking_forgets_the_discord_sign_in(): void
+    {
+        $user = User::factory()->create(['discord_user_id' => '555']);
+        $user->rememberDiscordAuthorization(['access_token' => 'a', 'refresh_token' => 'r', 'expires_in' => 600]);
+        $user->save();
+
+        $this->actingAs($user)->post('/profile/discord/unlink');
+
+        $this->assertNull($user->fresh()->discord_refresh_token);
+        $this->assertNull($user->fresh()->discord_access_token);
+    }
+
     private function fakeDiscord(array $discordUser): void
     {
         Http::fake([
-            'discord.test/api/oauth2/token' => Http::response(['access_token' => 'token']),
+            'discord.test/api/oauth2/token' => Http::response(['access_token' => 'token', 'refresh_token' => 'refresh', 'expires_in' => 604800]),
             'discord.test/api/users/@me' => Http::response($discordUser),
             'discord.test/api/guilds/*' => Http::response(null, 201),
         ]);

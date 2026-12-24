@@ -37,7 +37,7 @@
                 <div class="field" style="margin-bottom:0">
                     <label for="discord_role_id">Discord role ID</label>
                     <input type="text" id="discord_role_id" name="discord_role_id" inputmode="numeric" value="{{ old('discord_role_id', $role->discord_role_id) }}" @disabled(! auth()->user()->isLeadDeveloper())>
-                    <p class="help">Members get this Discord role at the next hourly sync. Only Lead Developers can change it. If you change or clear it, members keep the old Discord role until it is taken off in Discord.</p>
+                    <p class="help">Members get this Discord role at the next sync (every 10 minutes). Only Lead Developers can change it. If you change or clear it, members keep the old Discord role until it is taken off in Discord.</p>
                     @error('discord_role_id') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
             </div>

@@ -31,7 +31,7 @@ class SyncDiscordRoles extends Command
             return self::FAILURE;
         }
 
-        $this->table(['Checked', 'Need changing', 'Updated', 'Failed', 'Newly not linked'], [array_values($result)]);
+        $this->table(['Checked', 'Need changing', 'Updated', 'Failed', 'Newly not linked', 'Took Discord away', 'Told'], [array_values($result)]);
 
         return $result['failed'] > 0 ? self::FAILURE : self::SUCCESS;
     }
