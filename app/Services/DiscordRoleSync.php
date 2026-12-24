@@ -139,8 +139,8 @@ class DiscordRoleSync
 
     /**
      * Gives a member a site's Discord role straight away, on their first sign-in to it, rather than at the next
-     * hourly run. Only where the sync is on, so a copy of OzSystems elsewhere never touches the server. A failure
-     * is logged and left to the hourly run.
+     * next run (every 10 minutes). Only where the sync is on, so a copy of OzSystems elsewhere never touches the server. A failure
+     * is logged and left to that run.
      */
     public function giveSiteRole(User $user, Site $site): void
     {

@@ -19,7 +19,7 @@ return [
     'api' => 'https://discord.com/api/v10',
 
     /*
-     * Hourly sync of Discord roles and nicknames from accounts here (php artisan discord:sync-roles).
+     * Sync of Discord roles, every 10 minutes, and nicknames from accounts here (php artisan discord:sync-roles).
      * The Discord role for each OzSystems role is set on the website, under Roles.
      */
     'sync' => [
