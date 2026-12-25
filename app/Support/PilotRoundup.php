@@ -8,8 +8,8 @@ use Carbon\CarbonInterface;
 /**
  * The weekly pilot roundup the bot sends (discord:pilot-roundup): the flights OzPAX recorded in VATPAC
  * over the week - its busiest pilots, longest flights, routes, aircraft and airports, and a few
- * highlights - from OzPAX's /api/v1/roundup. Written as Discord markdown, to be pasted into a channel
- * as it is.
+ * highlights - from OzPAX's /api/v1/roundup. Written as Discord markdown, posted in the stats
+ * channel as it is.
  *
  * Flights only: OzPAX's passenger figures are left out until its boarding work is sound.
  *

@@ -37,6 +37,10 @@ class SiteAccount
             'attributes' => $user->isActive() ? $this->attributes($user) : [],
             'settings' => (object) $this->settings($user),
             'sessions_valid_from' => $user->sessions_valid_from?->toIso8601ZuluString(),
+            // Only for sites that limit something by division
+            ...(config("ozsystems.division_attributes.{$this->site->key}") ? [
+                'divisions' => (object) ($user->isActive() ? $user->divisionAttributes($this->site->key) : []),
+            ] : []),
         ];
     }
 

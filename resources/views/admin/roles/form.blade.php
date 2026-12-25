@@ -5,6 +5,7 @@
 
 @php
     $isLead = $role->name === App\Models\User::LEAD_ROLE;
+    $limited = Illuminate\Support\Arr::flatten(config('ozsystems.division_attributes'));
     $checked = old('_token') ? array_map('intval', (array) old('attributes', [])) : $selected;
 @endphp
 
@@ -35,11 +36,37 @@
                     @error('description') <p class="field-error">{{ $message }}</p> @enderror
                 </div>
                 <div class="field" style="margin-bottom:0">
-                    <label for="discord_role_id">Discord role ID</label>
-                    <input type="text" id="discord_role_id" name="discord_role_id" inputmode="numeric" value="{{ old('discord_role_id', $role->discord_role_id) }}" @disabled(! auth()->user()->isLeadDeveloper())>
-                    <p class="help">Members get this Discord role at the next sync (every 10 minutes). Only Lead Developers can change it. If you change or clear it, members keep the old Discord role until it is taken off in Discord.</p>
-                    @error('discord_role_id') <p class="field-error">{{ $message }}</p> @enderror
+                    <label for="discord_role_ids">Discord role IDs</label>
+                    <textarea id="discord_role_ids" name="discord_role_ids" rows="3" @disabled(! auth()->user()->isLeadDeveloper())>{{ implode("\n", (array) old('discord_role_ids', $role->discord_role_ids)) }}</textarea>
+                    <p class="help">One on each line. Members get all of them at the next sync (every 10 minutes), and roles can share one. Only Lead Developers can change them. If you take one off here that no other role gives, members keep it until it is taken off in Discord.</p>
+                    @foreach (array_unique([...$errors->get('discord_role_ids'), ...Illuminate\Support\Arr::flatten($errors->get('discord_role_ids.*'))]) as $message)
+                        <p class="field-error">{{ $message }}</p>
+                    @endforeach
                 </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head">
+                <h2>Divisions</h2>
+                @if ($isLead) <p>Lead Developer always has every division.</p> @endif
+            </div>
+            <div class="card-body">
+                <div class="attributes">
+                    @foreach (config('ozsystems.divisions') as $division => $divisionName)
+                        <label class="attribute">
+                            <input type="checkbox" name="divisions[]" value="{{ $division }}"
+                                   @checked($isLead || in_array($division, old('_token') ? (array) old('divisions', []) : ($role->divisions ?? []), true))
+                                   @disabled($isLead || ! auth()->user()->isLeadDeveloper())>
+                            <span>
+                                <strong>{{ $division }}</strong>
+                                <span class="desc">{{ $divisionName }}</span>
+                            </span>
+                        </label>
+                    @endforeach
+                </div>
+                <p class="help">Attributes marked "By division" only work for airports in the divisions ticked here. With none ticked, they do nothing. Only Lead Developers can change them.</p>
+                @error('divisions.*') <p class="field-error">{{ $message }}</p> @enderror
             </div>
         </section>
 
@@ -57,7 +84,7 @@
                                    @checked($isLead || in_array($attribute->id, $checked, true)) @disabled($locked)>
                             <span>
                                 <strong>{{ $attribute->name }}</strong>
-                                <span class="desc">{{ $attribute->description }}</span>
+                                <span class="desc">{{ $attribute->description }}{{ in_array($attribute->name, $limited, true) ? ' (By division)' : '' }}</span>
                             </span>
                         </label>
                     @endforeach

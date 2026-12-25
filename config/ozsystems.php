@@ -12,6 +12,20 @@ return [
         'ozbays' => ['hoppie_usage'],
     ],
 
+    // Where a role's members can use the attributes below, ticked on the role's page. The key is what sites are sent.
+    'divisions' => [
+        'PAC' => 'Pacific (VATPAC)',
+        'USA' => 'United States (VATUSA)',
+    ],
+
+    // Attributes that only count in the divisions of the role that gives them, by the site's key
+    'division_attributes' => [
+        'ozbays' => [
+            'approve changes', 'update status', 'view data', 'import airports', 'delete airports',
+            'review applications', 'view assignment logs',
+        ],
+    ],
+
     // Shown on the homepage
     'projects' => [
         'ozbays' => [

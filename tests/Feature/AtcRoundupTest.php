@@ -20,11 +20,12 @@ class AtcRoundupTest extends TestCase
         Http::preventStrayRequests();
         config([
             'discord.api' => 'https://discord.test/api',
+            'discord.bot_token' => 'bot-token',
             'discord.roundup' => [
                 'api_url' => 'https://api.ozserver.test',
                 'token' => 'ozs_pac_key',
                 'division' => 'PAC',
-                'recipients' => ['200426385863344129'],
+                'channel' => 'stats-1',
             ],
         ]);
     }
@@ -39,7 +40,7 @@ class AtcRoundupTest extends TestCase
         $this->assertSame('0m', AtcRoundup::duration(0));
     }
 
-    public function test_the_week_is_sent_to_each_recipient_by_direct_message(): void
+    public function test_the_week_is_posted_in_the_stats_channel_by_the_bot(): void
     {
         $member = User::factory()->create(['id' => 1342084, 'fname' => 'Joshua', 'lname' => 'Micallef'])->refresh();
         $member->userPreferences->update(['name_format' => 2]);
@@ -47,8 +48,7 @@ class AtcRoundupTest extends TestCase
         $private->userPreferences->update(['name_format' => 0]);
         Http::fake([
             'api.ozserver.test/*' => Http::response($this->week()),
-            'discord.test/api/users/@me/channels' => Http::response(['id' => 'dm-1']),
-            'discord.test/api/channels/dm-1/messages' => Http::response(['id' => 'm-1']),
+            'discord.test/api/channels/stats-1/messages' => Http::response(['id' => 'm-1']),
         ]);
 
         $this->artisan('discord:atc-roundup', ['--to' => '2026-12-13 18:00'])->assertSuccessful();
@@ -56,14 +56,14 @@ class AtcRoundupTest extends TestCase
         Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://api.ozserver.test/stats/PAC/roundup?')
             && $request['from'] === '2026-12-06T07:00:00Z' && $request['to'] === '2026-12-13T07:00:00Z'
             && $request->hasHeader('Authorization', 'Bearer ozs_pac_key'));
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://discord.test/api/users/@me/channels'
-            && $request['recipient_id'] === '200426385863344129');
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/users/@me/channels'));
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://discord.test/api/channels/stats-1/messages'
+            && $request->hasHeader('Authorization', 'Bot bot-token') && $request['allowed_mentions']['parse'] === []);
         $sent = collect(Http::recorded())->map(fn ($pair) => $pair[0])
-            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/dm-1/messages'))['content'];
+            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/stats-1/messages'))['content'];
 
-        // The raw text, in a code block, to copy into a channel.
-        $this->assertStringStartsWith("```markdown\n## 📡 ATC Weekly Roundup\n-# Sun 6 – Sun 13 December 2026 · VATPAC\n", $sent);
-        $this->assertStringEndsWith("\n```", $sent);
+        // Plain markdown, for Discord to format.
+        $this->assertStringStartsWith("## 📡 ATC Weekly Roundup\n-# Sun 6 – Sun 13 December 2026 · VATPAC\n", $sent);
         $this->assertStringContainsString('**361h 50m** of ATC across **279 sessions** by **77 controllers**', $sent);
         $this->assertStringContainsString('Average session **1h 22m** · Busiest day **Sun 13 Dec** (88h 10m)', $sent);
         $this->assertStringContainsString('Aerodrome **190h 00m** · Approach **100h 00m** · Enroute **71h 50m**', $sent);
@@ -82,6 +82,21 @@ class AtcRoundupTest extends TestCase
         $this->assertStringNotContainsString('4️⃣', $sent);
         $this->assertStringNotContainsString('Hidden', $sent);
         $this->assertStringNotContainsString('<@', $sent);
+    }
+
+    public function test_it_can_go_to_someone_by_direct_message_instead(): void
+    {
+        Http::fake([
+            'api.ozserver.test/*' => Http::response($this->week()),
+            'discord.test/api/users/@me/channels' => Http::response(['id' => 'dm-1']),
+            'discord.test/api/channels/dm-1/messages' => Http::response(['id' => 'm-1']),
+        ]);
+
+        $this->artisan('discord:atc-roundup', ['--user' => ['42']])->assertSuccessful();
+
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/users/@me/channels') && $request['recipient_id'] === '42');
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/channels/dm-1/messages'));
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/channels/stats-1/'));
     }
 
     public function test_a_dry_run_sends_nothing(): void

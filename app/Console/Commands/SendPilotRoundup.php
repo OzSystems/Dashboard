@@ -16,10 +16,10 @@ use Throwable;
 
 #[Signature('discord:pilot-roundup
     {--to= : End of the week, in Sydney time (now by default)}
-    {--user=* : Discord user IDs to send it to (DISCORD_PILOT_ROUNDUP_RECIPIENTS by default)}
+    {--user=* : Send it to these Discord user IDs by direct message, instead of posting it in the channel}
     {--data= : Read the figures from this JSON file instead of OzPAX}
     {--dry-run : Show the message without sending it}')]
-#[Description('Send the weekly pilot roundup from OzPAX to Discord, as a direct message from the bot')]
+#[Description('Post the weekly pilot roundup from OzPAX in the Discord stats channel, as the bot')]
 class SendPilotRoundup extends Command
 {
     public function handle(Discord $discord): int
@@ -41,30 +41,30 @@ class SendPilotRoundup extends Command
             return self::FAILURE;
         }
 
-        // Sent as a markdown code block: the raw text, ready to copy and post in a channel. Four of each, or
-        // three where long names would take four past what Discord allows.
+        // Four of each, or three where long names would take four past what Discord allows.
         $names = $this->names($data);
         foreach ([4, 3] as $top) {
-            $block = "```markdown\n".PilotRoundup::message($data, $names, $from, $to, $top)."\n```";
-            if (mb_strlen($block) <= 2000) {
+            $message = PilotRoundup::message($data, $names, $from, $to, $top);
+            if (mb_strlen($message) <= 2000) {
                 break;
             }
         }
-        if (mb_strlen($block) > 2000) {
+        if (mb_strlen($message) > 2000) {
             $this->error('The message is longer than Discord allows (2000 characters).');
 
             return self::FAILURE;
         }
 
         if ($this->option('dry-run')) {
-            $this->line($block);
+            $this->line($message);
 
             return self::SUCCESS;
         }
 
-        $recipients = array_values(array_filter($this->option('user') ?: $config['recipients']));
+        $users = array_filter($this->option('user'));
+        $recipients = $users ?: array_filter([$config['channel']]);
         if ($recipients === []) {
-            $this->error('Nobody to send it to (DISCORD_PILOT_ROUNDUP_RECIPIENTS).');
+            $this->error('No channel to post it in (DISCORD_ROUNDUP_CHANNEL).');
 
             return self::FAILURE;
         }
@@ -72,7 +72,9 @@ class SendPilotRoundup extends Command
         $failed = 0;
         foreach ($recipients as $recipient) {
             try {
-                $discord->sendDirectMessage((string) $recipient, $block);
+                $users
+                    ? $discord->sendDirectMessage((string) $recipient, $message)
+                    : $discord->sendMessage((string) $recipient, $message);
                 $this->info("Sent to {$recipient}.");
             } catch (RequestException|ConnectionException $e) {
                 report($e);

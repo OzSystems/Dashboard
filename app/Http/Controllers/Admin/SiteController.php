@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\Site;
 use App\Models\SiteClient;
 use Closure;
@@ -116,12 +117,13 @@ class SiteController extends Controller
             'redirect_uris.*' => ['string', 'max:255', $this->safeRedirect(...)],
             // Only Lead Developers choose the Discord role, as it could be one with power over the Discord server
             'discord_role_id' => $request->user()->isLeadDeveloper()
-                ? ['nullable', 'regex:/^\d{17,20}$/', Rule::unique('sites', 'discord_role_id')->ignore($site->id), Rule::unique('roles', 'discord_role_id')]
+                ? ['nullable', 'regex:/^\d{17,20}$/', Rule::unique('sites', 'discord_role_id')->ignore($site->id), Rule::notIn(Role::allDiscordRoleIds())]
                 : 'exclude',
         ], [
             'key.regex' => 'The key can only have lower case letters and numbers.',
             'discord_role_id.regex' => 'A Discord role ID is a 17 to 20 digit number.',
-            'discord_role_id.unique' => 'That Discord role is already used by a role or another site.',
+            'discord_role_id.unique' => 'That Discord role is already used by another site.',
+            'discord_role_id.not_in' => 'That Discord role is already used by a role.',
         ]);
     }
 

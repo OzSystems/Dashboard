@@ -60,24 +60,24 @@ return [
 
     /*
      * The weekly ATC roundup (php artisan discord:atc-roundup), Sundays at 18:00 Sydney time: the week's
-     * coverage from the OzServer API, sent to each recipient as a direct message from the bot. Off until
+     * coverage from the OzServer API, posted by the bot in the stats channel. Off until
      * OZSERVER_STATS_TOKEN - a division key made in the OzServer console (Divisions) - is set.
      */
     'roundup' => [
         'api_url' => env('OZSERVER_API_URL', 'https://api.ozserver.org'),
         'token' => env('OZSERVER_STATS_TOKEN'),
         'division' => env('OZSERVER_ROUNDUP_DIVISION', 'PAC'),
-        'recipients' => array_filter(array_map('trim', explode(',', (string) env('DISCORD_ROUNDUP_RECIPIENTS', '200426385863344129')))),
+        'channel' => env('DISCORD_ROUNDUP_CHANNEL', '1584010126430310471'),
     ],
 
     /*
      * The weekly pilot roundup (php artisan discord:pilot-roundup), Sundays at 08:01 UTC: the week's
-     * flights from OzPAX, sent to each recipient as a direct message from the bot. Off until
+     * flights from OzPAX, posted by the bot in the stats channel. Off until
      * OZPAX_STATS_TOKEN - the same value as OzPAX's OZPAX_ROUNDUP_TOKEN - is set.
      */
     'pilot_roundup' => [
         'api_url' => env('OZPAX_API_URL') ?: (env('OZPAX_URL') ?: 'https://ozpax.org'),
         'token' => env('OZPAX_STATS_TOKEN'),
-        'recipients' => array_filter(array_map('trim', explode(',', (string) env('DISCORD_PILOT_ROUNDUP_RECIPIENTS', '200426385863344129')))),
+        'channel' => env('DISCORD_ROUNDUP_CHANNEL', '1584010126430310471'),
     ],
 ];

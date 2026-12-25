@@ -16,10 +16,10 @@ use Throwable;
 
 #[Signature('discord:atc-roundup
     {--to= : End of the week, in Sydney time (now by default)}
-    {--user=* : Discord user IDs to send it to (DISCORD_ROUNDUP_RECIPIENTS by default)}
+    {--user=* : Send it to these Discord user IDs by direct message, instead of posting it in the channel}
     {--data= : Read the figures from this JSON file instead of the OzServer API}
     {--dry-run : Show the message without sending it}')]
-#[Description('Send the weekly ATC roundup from the OzServer API to Discord, as a direct message from the bot')]
+#[Description('Post the weekly ATC roundup from the OzServer API in the Discord stats channel, as the bot')]
 class SendAtcRoundup extends Command
 {
     public function handle(Discord $discord): int
@@ -42,23 +42,22 @@ class SendAtcRoundup extends Command
         }
 
         $message = AtcRoundup::message($data, $this->names($data), $from, $to);
-        // Sent as a markdown code block: the raw text, ready to copy and post in a channel.
-        $block = "```markdown\n{$message}\n```";
-        if (mb_strlen($block) > 2000) {
+        if (mb_strlen($message) > 2000) {
             $this->error('The message is longer than Discord allows (2000 characters).');
 
             return self::FAILURE;
         }
 
         if ($this->option('dry-run')) {
-            $this->line($block);
+            $this->line($message);
 
             return self::SUCCESS;
         }
 
-        $recipients = array_values(array_filter($this->option('user') ?: $config['recipients']));
+        $users = array_filter($this->option('user'));
+        $recipients = $users ?: array_filter([$config['channel']]);
         if ($recipients === []) {
-            $this->error('Nobody to send it to (DISCORD_ROUNDUP_RECIPIENTS).');
+            $this->error('No channel to post it in (DISCORD_ROUNDUP_CHANNEL).');
 
             return self::FAILURE;
         }
@@ -66,7 +65,9 @@ class SendAtcRoundup extends Command
         $failed = 0;
         foreach ($recipients as $recipient) {
             try {
-                $discord->sendDirectMessage((string) $recipient, $block);
+                $users
+                    ? $discord->sendDirectMessage((string) $recipient, $message)
+                    : $discord->sendMessage((string) $recipient, $message);
                 $this->info("Sent to {$recipient}.");
             } catch (RequestException|ConnectionException $e) {
                 report($e);

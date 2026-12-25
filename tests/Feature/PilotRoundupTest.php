@@ -21,15 +21,16 @@ class PilotRoundupTest extends TestCase
         Http::preventStrayRequests();
         config([
             'discord.api' => 'https://discord.test/api',
+            'discord.bot_token' => 'bot-token',
             'discord.pilot_roundup' => [
                 'api_url' => 'https://ozpax.test',
                 'token' => 'pax_key',
-                'recipients' => ['200426385863344129'],
+                'channel' => 'stats-1',
             ],
         ]);
     }
 
-    public function test_the_week_is_sent_to_each_recipient_by_direct_message(): void
+    public function test_the_week_is_posted_in_the_stats_channel_by_the_bot(): void
     {
         $member = User::factory()->create(['id' => 1342084, 'fname' => 'Joshua', 'lname' => 'Micallef'])->refresh();
         $member->userPreferences->update(['name_format' => 2]);
@@ -37,8 +38,7 @@ class PilotRoundupTest extends TestCase
         $private->userPreferences->update(['name_format' => 0]);
         Http::fake([
             'ozpax.test/*' => Http::response(self::week()),
-            'discord.test/api/users/@me/channels' => Http::response(['id' => 'dm-1']),
-            'discord.test/api/channels/dm-1/messages' => Http::response(['id' => 'm-1']),
+            'discord.test/api/channels/stats-1/messages' => Http::response(['id' => 'm-1']),
         ]);
 
         $this->artisan('discord:pilot-roundup', ['--to' => '2026-12-13 18:00'])->assertSuccessful();
@@ -46,13 +46,14 @@ class PilotRoundupTest extends TestCase
         Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://ozpax.test/api/v1/roundup?')
             && $request['from'] === '2026-12-06T07:00:00Z' && $request['to'] === '2026-12-13T07:00:00Z'
             && $request->hasHeader('Authorization', 'Bearer pax_key'));
-        Http::assertSent(fn (Request $request) => $request->url() === 'https://discord.test/api/users/@me/channels'
-            && $request['recipient_id'] === '200426385863344129');
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/users/@me/channels'));
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://discord.test/api/channels/stats-1/messages'
+            && $request->hasHeader('Authorization', 'Bot bot-token') && $request['allowed_mentions']['parse'] === []);
         $sent = collect(Http::recorded())->map(fn ($pair) => $pair[0])
-            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/dm-1/messages'))['content'];
+            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/stats-1/messages'))['content'];
 
         // Opens as the ATC roundup does: the week in three lines
-        $this->assertStringStartsWith("```markdown\n## ✈️ Pilot Weekly Roundup\n-# Sun 6 – Sun 13 December 2026 · VATPAC\n\n"
+        $this->assertStringStartsWith("## ✈️ Pilot Weekly Roundup\n-# Sun 6 – Sun 13 December 2026 · VATPAC\n\n"
             ."**318h 40m** in the air across **214 flights** by **63 pilots**\n"
             ."Average flight **1h 29m** · Busiest day **Sat 12 Dec** (48 flights)\n"
             ."Domestic **280h 10m** · Inbound **20h 00m** · Outbound **18h 30m**\n\n### 🏆 Most flights\n", $sent);
@@ -61,7 +62,6 @@ class PilotRoundupTest extends TestCase
         $this->assertNotContains(false, $order);
         $this->assertSame($order, collect($order)->sort()->values()->all());
         $this->assertStringNotContainsString('### 🛫 Longest flights', $sent);
-        $this->assertStringEndsWith("\n```", $sent);
         // Named as the member chose, or by CID alone; never tagged.
         $this->assertStringContainsString("### 🏆 Most flights\n1️⃣ **Joshua M - 1342084** — 9 flights · 13h 40m", $sent);
         $this->assertStringContainsString('2️⃣ **1796796** — 6 flights · 11h 40m', $sent);
@@ -101,14 +101,13 @@ class PilotRoundupTest extends TestCase
         }
         Http::fake([
             'ozpax.test/*' => Http::response($week),
-            'discord.test/api/users/@me/channels' => Http::response(['id' => 'dm-1']),
-            'discord.test/api/channels/dm-1/messages' => Http::response(['id' => 'm-1']),
+            'discord.test/api/channels/stats-1/messages' => Http::response(['id' => 'm-1']),
         ]);
 
         $this->artisan('discord:pilot-roundup')->assertSuccessful();
 
         $sent = collect(Http::recorded())->map(fn ($pair) => $pair[0])
-            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/dm-1/messages'))['content'];
+            ->first(fn (Request $request) => str_ends_with($request->url(), '/channels/stats-1/messages'))['content'];
         $this->assertLessThanOrEqual(2000, mb_strlen($sent));
         $this->assertStringContainsString('3️⃣', $sent);
         $this->assertStringNotContainsString('4️⃣', $sent);
@@ -120,6 +119,21 @@ class PilotRoundupTest extends TestCase
             CarbonImmutable::parse('2026-12-06 18:00', 'Australia/Sydney'), CarbonImmutable::parse('2026-12-13 18:00', 'Australia/Sydney'));
 
         $this->assertStringEndsWith('No flights recorded in VATPAC this week.', $message);
+    }
+
+    public function test_it_can_go_to_someone_by_direct_message_instead(): void
+    {
+        Http::fake([
+            'ozpax.test/*' => Http::response(self::week()),
+            'discord.test/api/users/@me/channels' => Http::response(['id' => 'dm-1']),
+            'discord.test/api/channels/dm-1/messages' => Http::response(['id' => 'm-1']),
+        ]);
+
+        $this->artisan('discord:pilot-roundup', ['--user' => ['42']])->assertSuccessful();
+
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/users/@me/channels') && $request['recipient_id'] === '42');
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/channels/dm-1/messages'));
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), '/channels/stats-1/'));
     }
 
     public function test_a_dry_run_sends_nothing(): void

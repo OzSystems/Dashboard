@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -9,7 +10,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Laravel\Passport\Passport;
-use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class DiscordRoleSyncTest extends TestCase
@@ -37,14 +38,14 @@ class DiscordRoleSyncTest extends TestCase
                 'excluded_ids' => ['999'],
             ],
         ]);
-        Role::findByName('VATSIM Member')->update(['discord_role_id' => '501']);
-        Role::findByName('Developer')->update(['discord_role_id' => '502']);
+        Role::findByName('VATSIM Member')->update(['discord_role_ids' => ['501']]);
+        Role::findByName('Developer')->update(['discord_role_ids' => ['502']]);
     }
 
     public function test_a_linked_member_gets_their_roles_and_nickname(): void
     {
         $user = $this->linked('111');
-        $user->assignRole('Developer', Role::create(['name' => 'Custom', 'discord_role_id' => '503']));
+        $user->assignRole('Developer', Role::create(['name' => 'Custom', 'discord_role_ids' => ['503']]));
         $user->userPreferences->update(['ozbays_updates' => 0]);
         $this->guild([$this->member('111', ['800', '703', 'unmanaged'])]);
 
@@ -55,6 +56,37 @@ class DiscordRoleSyncTest extends TestCase
         $this->assertSame(['nick' => $user->fullName('FLC')], $patch->data());
         $this->assertEqualsCanonicalizing(['unmanaged', '501', '502', '503', '701', '702'], $this->rolesAfter('111'));
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request['content'], '1/1 members updated'));
+    }
+
+    public function test_a_role_gives_all_its_discord_roles_and_a_shared_one_stays_while_any_role_gives_it(): void
+    {
+        Role::findByName('OzBays: PAC Maintainer')->update(['discord_role_ids' => ['510', '520']]);
+        Role::findByName('OzBays: PAC Contributor')->update(['discord_role_ids' => ['511', '520']]);
+        $this->linked('111')->assignRole('OzBays: PAC Contributor');
+        $was = $this->linked('222')->assignRole('OzBays: PAC Maintainer'); // no longer a Contributor
+        $this->linked('333'); // no longer either
+        $this->guild([
+            $this->member('111', ['501']),
+            $this->member('222', ['501', '510', '511', '520'], $was->fullName('FLC')),
+            $this->member('333', ['501', '511', '520']),
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['501', '511', '520', '701', '702', '703'], $this->rolesAfter('111'));
+        $this->assertEqualsCanonicalizing(['501', '510', '520', '701', '702', '703'], $this->rolesAfter('222'));
+        $this->assertEqualsCanonicalizing(['501', '701', '702', '703'], $this->rolesAfter('333'));
+    }
+
+    public function test_discord_roles_are_right_with_a_config_cached_before_roles_had_their_own_model(): void
+    {
+        app(PermissionRegistrar::class)->setRoleClass(\Spatie\Permission\Models\Role::class);
+        $this->linked('111')->assignRole('Developer');
+        $this->guild([$this->member('111', ['501', '502'])]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['501', '502', '701', '702', '703'], $this->rolesAfter('111'));
     }
 
     public function test_members_get_the_discord_role_of_each_site_they_have_signed_in_to(): void
