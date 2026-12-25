@@ -6,6 +6,7 @@ use App\Models\Role;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Once;
 use Illuminate\Support\Str;
@@ -471,5 +472,19 @@ class SiteSignInTest extends TestCase
         parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $query);
 
         return $query;
+    }
+
+    public function test_the_nightly_cleanup_of_old_tokens_finishes(): void
+    {
+        $token = fn (string $id, $expires) => DB::table('oauth_access_tokens')->insert([
+            'id' => $id, 'client_id' => (string) Str::uuid(), 'revoked' => false, 'expires_at' => $expires,
+        ]);
+        $token('old', now()->subDays(8));
+        $token('current', now()->addMinutes(5));
+
+        $this->artisan('passport:purge')->assertSuccessful();
+
+        $this->assertDatabaseMissing('oauth_access_tokens', ['id' => 'old']);
+        $this->assertDatabaseHas('oauth_access_tokens', ['id' => 'current']);
     }
 }

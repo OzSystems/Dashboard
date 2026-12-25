@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         Passport::ignoreRoutes(); // only the two we need, in routes/web.php
+        Passport::$deviceCodeGrantEnabled = false; // no device sign-in here, so passport:purge has no table for it
     }
 
     /**
