@@ -3,9 +3,9 @@
 @section('content')
     <section class="hero">
         <div>
-            <span class="eyebrow">Account Hub</span>
-            <h1>One account for <span class="accent">every OzSystems project.</span></h1>
-            <p>Sign in once with VATSIM and use the same profile, roles and settings across all OzSystems projects.</p>
+            <span class="eyebrow">Welcome to OzSystems</span>
+            <h1>Bringing your simulation <span class="accent">to life.</span></h1>
+            <p>Live bays, connected controllers and passengers with somewhere to be. OzSystems is the home of projects that make flying and controlling on VATSIM feel more real.</p>
 
             <div class="hero-actions">
                 @auth
@@ -13,7 +13,9 @@
                 @else
                     <a href="{{ route('login') }}" class="btn btn-primary">Sign in with VATSIM</a>
                 @endauth
+                <a href="#projects" class="btn btn-ghost">Explore the projects</a>
             </div>
+            <p class="hero-note">One VATSIM sign-in for every project.</p>
         </div>
         <div class="hero-mark" aria-hidden="true">
             <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">

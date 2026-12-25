@@ -77,7 +77,7 @@
         <div class="container">
             <span class="footer-brand">
                 <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
-                &copy; {{ date('Y') }} OzSystems
+                &copy; {{ date('Y') }} OzSystems &middot; Bringing your simulation to life
             </span>
             <span><a href="{{ route('privacy.policy') }}">Privacy Policy</a> &middot; Not affiliated with or endorsed by VATSIM.</span>
         </div>
