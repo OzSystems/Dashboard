@@ -33,7 +33,7 @@ return [
             'tagline' => 'Live bay allocation',
             'description' => 'Automatic gate and bay assignments for VATSIM flights into Australian and Oceania airports, with a live map and airport boards.',
             'url' => env('OZBAYS_URL'),
-            'logo' => 'img/projects/ozbays.png',
+            'logo' => 'img/projects/ozbays.svg',
             'accent' => '#ffd400',
         ],
         'ozserver' => [
