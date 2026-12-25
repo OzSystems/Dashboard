@@ -28,8 +28,12 @@ use Throwable;
 #[Description('Import users, preferences, roles and permissions from the OzBays database')]
 class ImportOzBaysUsers extends Command
 {
-    /** OzBays' starting role, which is User::DEFAULT_ROLE here. */
-    private const OZBAYS_DEFAULT_ROLE = 'Pilot';
+    /** OzBays' roles that have another name here. */
+    private const RENAMED_ROLES = [
+        'Pilot' => User::DEFAULT_ROLE,
+        'Maintainer' => 'OzBays: PAC Maintainer',
+        'Contributor' => 'OzBays: PAC Contributor',
+    ];
 
     private const USER_MODEL = 'App\\Models\\User';
 
@@ -72,10 +76,10 @@ class ImportOzBaysUsers extends Command
 
         DB::transaction(function () use ($users, $preferences, $roles, $permissions, $rolePermissions, $userRoles, $userPermissions) {
             // Roles and permissions are matched by name, as ids can differ between the two databases. OzBays'
-            // Pilot is VATSIM Member here.
+            // Pilot is VATSIM Member here, for one.
             $newRoleIds = [];
             $roleIds = $roles->mapWithKeys(function ($role) use (&$newRoleIds) {
-                $name = $role->name === self::OZBAYS_DEFAULT_ROLE ? User::DEFAULT_ROLE : $role->name;
+                $name = self::RENAMED_ROLES[$role->name] ?? $role->name;
                 $local = Role::firstOrCreate(['name' => $name, 'guard_name' => $role->guard_name]);
 
                 if ($local->wasRecentlyCreated) {

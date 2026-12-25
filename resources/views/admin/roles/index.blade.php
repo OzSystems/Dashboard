@@ -17,7 +17,7 @@
     <div class="card table-wrap">
         <table class="table">
             <thead>
-                <tr><th>Order</th><th>Role</th><th>Members</th><th>Attributes</th><th>Discord role</th><th><span aria-label="Actions"></span></th></tr>
+                <tr><th>Order</th><th>Role</th><th>Members</th><th>Attributes</th><th>Divisions</th><th>Discord roles</th><th><span aria-label="Actions"></span></th></tr>
             </thead>
             <tbody>
                 @foreach ($roles as $role)
@@ -36,7 +36,14 @@
                         </td>
                         <td>{{ $role->users_count }}</td>
                         <td>{{ $role->name === App\Models\User::LEAD_ROLE ? 'All' : $role->permissions->count().' of '.$attributeCount }}</td>
-                        <td>{{ $role->discord_role_id ?? 'None' }}</td>
+                        <td>{{ $role->name === App\Models\User::LEAD_ROLE ? 'All' : (implode(', ', $role->divisions ?? []) ?: 'None') }}</td>
+                        <td>
+                            @forelse ($role->discord_role_ids ?? [] as $discordRoleId)
+                                <div>{{ $discordRoleId }}</div>
+                            @empty
+                                None
+                            @endforelse
+                        </td>
                         <td>
                             @if (auth()->user()->canManageRole($role))
                                 <a href="{{ route('admin.roles.edit', $role) }}">Edit</a>

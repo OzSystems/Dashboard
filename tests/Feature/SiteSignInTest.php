@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,7 +12,6 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Passport;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class SiteSignInTest extends TestCase
@@ -47,7 +47,7 @@ class SiteSignInTest extends TestCase
     public function test_a_signed_in_member_goes_straight_back_to_the_site_and_is_identified(): void
     {
         $user = User::factory()->create(['fname' => 'Jane', 'lname' => 'Secretname', 'email' => 'jane@example.com']);
-        $user->assignRole('Maintainer');
+        $user->assignRole('OzBays: PAC Maintainer');
 
         $response = $this->actingAs($user)->get($this->authorizeUrl());
 
@@ -61,8 +61,8 @@ class SiteSignInTest extends TestCase
 
         $me->assertJsonPath('account.cid', $user->id)
             ->assertJsonPath('account.name.full', "Jane S - {$user->id}")
-            ->assertJsonPath('account.roles', ['Maintainer', 'VATSIM Member'])
-            ->assertJsonPath('account.attributes', ['approve changes', 'review applications', 'update status', 'view data'])
+            ->assertJsonPath('account.roles', ['OzBays: PAC Maintainer', 'VATSIM Member'])
+            ->assertJsonPath('account.attributes', ['approve changes', 'listed as data team', 'review applications', 'update status', 'view data'])
             ->assertJsonPath('account.settings', ['hoppie_usage' => 1, 'news_general' => 1]);
         $this->assertNotNull($user->fresh()->last_seen);
         $this->assertStringNotContainsString('Secretname', $me->getContent());
@@ -110,7 +110,7 @@ class SiteSignInTest extends TestCase
 
     public function test_only_lead_developers_set_a_sites_discord_role_and_it_must_be_unused(): void
     {
-        Role::findByName('Developer')->update(['discord_role_id' => '22222222222222222']);
+        Role::findByName('Developer')->update(['discord_role_ids' => ['22222222222222222']]);
         $fields = ['name' => 'Ozbays', 'members' => 'all', 'redirect_uris' => self::CALLBACK];
 
         $staff = User::factory()->create()->assignRole(Role::create(['name' => 'Staff'])->givePermissionTo('manage sites'));
@@ -125,7 +125,7 @@ class SiteSignInTest extends TestCase
         $this->get('/admin/sites')->assertSee('11111111111111111');
 
         // ...and a role can't then take it
-        $this->put('/admin/roles/'.Role::findByName('Developer')->id, ['discord_role_id' => '11111111111111111'])->assertSessionHasErrors('discord_role_id');
+        $this->put('/admin/roles/'.Role::findByName('Developer')->id, ['discord_role_ids' => '11111111111111111'])->assertSessionHasErrors('discord_role_ids.0');
     }
 
     public function test_someone_not_signed_in_is_sent_to_vatsim_and_then_automatically_on_to_the_site(): void
@@ -251,10 +251,11 @@ class SiteSignInTest extends TestCase
         $etag = $first->headers->get('ETag');
         $this->withToken($token)->withHeader('If-None-Match', $etag)->getJson('/api/v1/accounts')->assertStatus(304);
 
-        $user->assignRole(Role::findByName('Contributor'));
+        $user->assignRole(Role::findByName('OzBays: PAC Contributor'));
         $second = $this->withToken($token)->withHeader('If-None-Match', $etag)->getJson('/api/v1/accounts')->assertOk();
-        $this->assertSame(['Contributor', 'VATSIM Member'], $second->json('accounts.0.roles'));
-        $this->assertSame(['view data'], $second->json('accounts.0.attributes'));
+        $this->assertSame(['OzBays: PAC Contributor', 'VATSIM Member'], $second->json('accounts.0.roles'));
+        $this->assertSame(['listed as data team', 'view data'], $second->json('accounts.0.attributes'));
+        $this->assertSame(['PAC' => ['view data']], $second->json('accounts.0.divisions'));
 
         $user->forceFill(['suspended_at' => now()])->save();
         $third = $this->withToken($token)->withHeader('If-None-Match', $etag)->getJson('/api/v1/accounts')->assertOk();

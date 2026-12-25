@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class ProfileTest extends TestCase
@@ -99,7 +99,7 @@ class ProfileTest extends TestCase
     {
         config(['discord.sync.enabled' => true, 'discord.sync.unlinked_role' => '800', 'discord.sync.relink_role' => '850']);
         $user = User::factory()->create();
-        Role::findByName('VATSIM Member')->update(['discord_role_id' => '501']);
+        Role::findByName('VATSIM Member')->update(['discord_role_ids' => ['501']]);
         $this->fakeDiscord(['id' => '555', 'username' => 'janepilot', 'avatar' => null], ['user' => ['id' => '555', 'username' => 'janepilot'], 'nick' => null, 'roles' => ['800', '850']]);
 
         $this->actingAs($user)

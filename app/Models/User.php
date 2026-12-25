@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -28,7 +27,7 @@ class User extends Authenticatable
     public const LEAD_ROLE = 'Lead Developer';
 
     /** Roles the sites refer to by name, so they cannot be renamed or deleted. */
-    public const BUILT_IN_ROLES = [self::LEAD_ROLE, 'Maintainer', 'Contributor', 'Developer', self::DEFAULT_ROLE];
+    public const BUILT_IN_ROLES = [self::LEAD_ROLE, 'Developer', self::DEFAULT_ROLE];
 
     /**
      * The id is the VATSIM CID, not an auto-increment. Without this, creating a user overwrites the id with the
@@ -230,7 +229,47 @@ class User extends Authenticatable
             return $this->isLeadDeveloper();
         }
 
-        return $role->permissions->every(fn ($permission) => $this->can($permission->name));
+        return $role->permissions->every(fn ($permission) => $this->can($permission->name))
+            && $this->holdsInDivisions($role->permissions->pluck('name')->all(), $role->divisions ?? []);
+    }
+
+    /**
+     * Attributes that are limited by division, by the division they count in. Worked out one role at a time: a PAC
+     * Maintainer who is also a US Contributor is only a Maintainer in PAC.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function divisionAttributes(string $site): array
+    {
+        $limited = config("ozsystems.division_attributes.{$site}", []);
+
+        return collect(config('ozsystems.divisions'))->map(fn (string $name, string $division) => $this->isLeadDeveloper()
+            ? collect($limited)->sort()->values()->all()
+            : $this->roles->filter(fn (Role $role) => in_array($division, $role->divisions ?? [], true))
+                ->flatMap(fn (Role $role) => $role->permissions->pluck('name'))
+                ->intersect($limited)->unique()->sort()->values()->all()
+        )->filter()->all();
+    }
+
+    /**
+     * Whether they have every one of these attributes that is limited by division, in every one of these divisions.
+     *
+     * @param  array<int, string>  $attributes
+     * @param  array<int, string>  $divisions
+     */
+    public function holdsInDivisions(array $attributes, array $divisions): bool
+    {
+        foreach (config('ozsystems.division_attributes') as $site => $limited) {
+            $held = $this->divisionAttributes($site);
+
+            foreach ($divisions as $division) {
+                if (array_diff(array_intersect($attributes, $limited), $held[$division] ?? []) !== []) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /** The member's most senior role (the order is set on the Roles page), giving them the default role if they have none. */

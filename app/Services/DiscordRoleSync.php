@@ -2,13 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\Role;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use RuntimeException;
-use Spatie\Permission\Models\Role;
 use Throwable;
 
 /**
@@ -34,6 +34,9 @@ class DiscordRoleSync
 
     /** @var array<int, string>|null */
     private ?array $linkedOnlyRoles = null;
+
+    /** @var array<int, array<int, string>>|null Discord roles by role ID */
+    private ?array $discordRolesByRole = null;
 
     public function __construct(private Discord $discord) {}
 
@@ -373,7 +376,7 @@ class DiscordRoleSync
      */
     private function linkedOnlyRoles(): array
     {
-        return $this->linkedOnlyRoles ??= Role::whereNotNull('discord_role_id')->pluck('discord_role_id')
+        return $this->linkedOnlyRoles ??= collect(Role::allDiscordRoleIds())
             ->merge(Site::whereNotNull('discord_role_id')->pluck('discord_role_id'))
             ->merge(array_values($this->newsRoles()))
             ->map(fn ($id) => (string) $id)->filter()->unique()->values()->all();
@@ -382,7 +385,10 @@ class DiscordRoleSync
     /** @return array<int, string> */
     private function targetRoles(User $user): array
     {
-        $roles = $user->roles->pluck('discord_role_id')
+        // Read through our own Role, whichever class a cached config makes $user->roles: the list must never arrive as text
+        $this->discordRolesByRole ??= Role::whereNotNull('discord_role_ids')->get()->pluck('discord_role_ids', 'id')->all();
+
+        $roles = $user->roles->flatMap(fn ($role) => $this->discordRolesByRole[$role->id] ?? [])->toBase()
             // One for each site they have signed in to, so the server can see who uses what
             ->merge($user->sites->pluck('discord_role_id'))
             ->filter()->map(fn ($id) => (string) $id)->all();

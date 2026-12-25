@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -80,6 +81,7 @@ class ImportOzBaysUsersTest extends TestCase
             ['id' => 50, 'name' => 'Lead Developer', 'guard_name' => 'web'],
             ['id' => 51, 'name' => 'Pilot', 'guard_name' => 'web'],
             ['id' => 52, 'name' => 'Event Staff', 'guard_name' => 'web'],
+            ['id' => 53, 'name' => 'Maintainer', 'guard_name' => 'web'],
         ]);
         $ozbays->table('permissions')->insert([['id' => 70, 'name' => 'manage events', 'guard_name' => 'web']]);
         $ozbays->table('role_has_permissions')->insert([['permission_id' => 70, 'role_id' => 52]]);
@@ -87,6 +89,7 @@ class ImportOzBaysUsersTest extends TestCase
             ['role_id' => 50, 'model_type' => 'App\\Models\\User', 'model_id' => 1111111],
             ['role_id' => 52, 'model_type' => 'App\\Models\\User', 'model_id' => 1111111],
             ['role_id' => 51, 'model_type' => 'App\\Models\\User', 'model_id' => 2222222],
+            ['role_id' => 53, 'model_type' => 'App\\Models\\User', 'model_id' => 2222222],
         ]);
     }
 
@@ -106,6 +109,8 @@ class ImportOzBaysUsersTest extends TestCase
         $this->assertSame('Lead Developer', $jane->highestRole()->name);
 
         $this->assertTrue(User::find(2222222)->hasRole('VATSIM Member'));
+        $this->assertTrue(User::find(2222222)->hasRole('OzBays: PAC Maintainer'));
+        $this->assertFalse(Role::where('name', 'Maintainer')->exists());
         $this->assertSame(2, User::count());
         $this->assertSame(2, DB::table('user_preferences')->count());
     }
@@ -119,7 +124,7 @@ class ImportOzBaysUsersTest extends TestCase
         $this->assertSame('Janet', User::find(1111111)->fname);
         $this->assertSame(2, User::count());
         $this->assertSame(2, DB::table('user_preferences')->count());
-        $this->assertSame(3, DB::table('model_has_roles')->count());
+        $this->assertSame(4, DB::table('model_has_roles')->count());
     }
 
     public function test_dry_run_writes_nothing(): void

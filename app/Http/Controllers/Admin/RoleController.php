@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\RoleOrder;
 use Illuminate\Http\RedirectResponse;
@@ -13,7 +14,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 /**
  * Roles are made and edited here. Attributes (permissions) are only made in migrations - see App\Support\Attributes.
@@ -100,15 +100,25 @@ class RoleController extends Controller
     {
         $builtIn = in_array($role->name, User::BUILT_IN_ROLES, true);
 
+        // One on each line, though commas and spaces do too
+        $request->merge([
+            'discord_role_ids' => collect(preg_split('/[\s,]+/', implode(' ', (array) $request->input('discord_role_ids'))))->filter()->unique()->values()->all(),
+        ]);
+
         $data = $request->validate([
             'name' => [Rule::requiredIf(! $builtIn), 'string', 'max:50', Rule::unique('roles', 'name')->ignore($role->id)],
             'description' => 'nullable|string|max:255',
-            'discord_role_id' => ['nullable', 'regex:/^\d{17,20}$/', Rule::unique('roles', 'discord_role_id')->ignore($role->id), Rule::unique('sites', 'discord_role_id')],
+            // Roles can share a Discord role, but not one given to everyone who signs in to a site
+            'discord_role_ids' => 'array|max:10',
+            'discord_role_ids.*' => ['string', 'regex:/^\d{17,20}$/', Rule::unique('sites', 'discord_role_id')],
+            'divisions' => 'array',
+            'divisions.*' => ['string', Rule::in(array_keys(config('ozsystems.divisions')))],
             'attributes' => 'array',
             'attributes.*' => 'integer|exists:permissions,id',
         ], [
-            'discord_role_id.regex' => 'A Discord role ID is a 17 to 20 digit number.',
-            'discord_role_id.unique' => 'That Discord role is already used by another role or a site.',
+            'discord_role_ids.max' => 'A role can give up to 10 Discord roles.',
+            'discord_role_ids.*.regex' => 'A Discord role ID is a 17 to 20 digit number (":input" is not).',
+            'discord_role_ids.*.unique' => 'Discord role :input is already used by a site.',
         ]);
 
         $user = $request->user();
@@ -118,9 +128,11 @@ class RoleController extends Controller
             $role->name = $data['name'];
         }
 
-        // Only Lead Developers choose the Discord role, as it could be one with power over the Discord server
+        // Only Lead Developers choose the divisions, and the Discord roles, as they could include one with power over
+        // the Discord server
         if ($user->isLeadDeveloper()) {
-            $role->discord_role_id = $data['discord_role_id'] ?? null;
+            $role->discord_role_ids = ($data['discord_role_ids'] ?? []) ?: null;
+            $role->divisions = array_values(array_unique($data['divisions'] ?? [])) ?: null;
         }
 
         $new = collect($data['attributes'] ?? [])->map(fn ($id) => (int) $id);
@@ -129,7 +141,7 @@ class RoleController extends Controller
 
         // Nobody can hand out (or take away) an attribute they do not have themselves
         foreach ($this->attributes()->whereIn('id', $changed) as $attribute) {
-            abort_unless($user->can($attribute->name), 403);
+            abort_unless($user->can($attribute->name) && $user->holdsInDivisions([$attribute->name], $role->divisions ?? []), 403);
         }
 
         DB::transaction(function () use ($role, $new) {
