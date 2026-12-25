@@ -8,7 +8,7 @@ use Carbon\CarbonInterface;
 /**
  * The weekly ATC roundup the bot sends (discord:atc-roundup): a division's coverage over the week, its
  * top controllers, sessions and positions, and a few highlights, from the OzServer API's
- * /stats/{code}/roundup. Written as Discord markdown, to be pasted into a channel as it is.
+ * /stats/{code}/roundup. Written as Discord markdown, posted in the stats channel as it is.
  *
  * Controllers are named "Name - CID", as each member has chosen to show their name here; anyone without
  * an account is named as VATSIM gave it, or by CID alone. Nobody is tagged.
