@@ -66,13 +66,15 @@ class VatsimMembers
     {
         $date = fn (string $key) => empty($member[$key]) ? null : Carbon::parse($member[$key])->utc()->toDateTimeString();
 
+        $code = fn (string $key) => trim((string) ($member[$key] ?? '')) ?: null; // VATSIM sends a space for some with none
+
         return [
             'vatsim_rating' => $member['rating'],
             'vatsim_pilot_rating' => $member['pilotrating'] ?? null,
             'vatsim_military_rating' => $member['militaryrating'] ?? null,
-            'vatsim_region' => $member['region_id'] ?? null,
-            'vatsim_division' => $member['division_id'] ?? null,
-            'vatsim_subdivision' => $member['subdivision_id'] ?? null,
+            'vatsim_region' => $code('region_id'),
+            'vatsim_division' => $code('division_id'),
+            'vatsim_subdivision' => $code('subdivision_id'),
             'vatsim_registered_at' => $date('reg_date'),
             'vatsim_rating_changed_at' => $date('lastratingchange'),
         ];

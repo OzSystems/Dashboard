@@ -37,6 +37,7 @@ class VatsimMembersTest extends TestCase
             User::factory()->create(['id' => 1000001]);
             User::factory()->create(['id' => 1000002]);
             User::factory()->create(['id' => 1000003, 'deleted' => true]);
+            User::factory()->create(['id' => 1]); // a system user
         });
         Http::fake([
             'api.vatsim.net/v2/members/1000001' => Http::response($this->member(1000001)),
@@ -73,6 +74,22 @@ class VatsimMembersTest extends TestCase
         $this->assertSame(2, User::find(1000002)->vatsim_rating);
         $this->assertNotNull(User::find(1000002)->vatsim_checked_at);
         $this->assertSame(5, User::find(1000003)->vatsim_rating);
+    }
+
+    public function test_a_member_vatsim_fails_on_is_tried_again_after_the_others(): void
+    {
+        User::factory()->create(['id' => 1000001]);
+        User::factory()->create(['id' => 1000002]);
+        Http::fake([
+            'api.vatsim.net/v2/members/1000001' => Http::sequence()->pushStatus(500)->pushStatus(500)->push($this->member(1000001, ['subdivision_id' => ' '])),
+            'api.vatsim.net/v2/members/1000002' => Http::response($this->member(1000002)),
+        ]);
+
+        $this->artisan('vatsim:update-members')->expectsOutputToContain('2 found, 0 not on VATSIM, 0 failed, of 2.')->assertSuccessful();
+
+        Http::assertSentCount(4);
+        Sleep::assertSequence([Sleep::for(7)->seconds(), Sleep::for(7)->seconds(), Sleep::for(7)->seconds()]);
+        $this->assertDatabaseHas('users', ['id' => 1000001, 'vatsim_rating' => 5, 'vatsim_subdivision' => null]);
     }
 
     public function test_it_waits_a_minute_when_asked_to_slow_down(): void
