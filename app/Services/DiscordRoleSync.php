@@ -12,8 +12,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Makes Discord roles and nicknames match accounts here: their roles' Discord roles, their news roles, and the
- * Discord role of each site they have signed in to. Anyone in the server without a linked account gets the
+ * Makes Discord roles and nicknames match accounts here: their roles' Discord roles, their news roles, their VATSIM
+ * ratings' roles, and the Discord role of each site they have signed in to. Anyone in the server without a linked account gets the
  * "not linked" role and their own Discord username. Discord roles that are not managed here are left alone.
  * (Moved here from OzBays' DiscordRoleSync job.)
  *
@@ -359,6 +359,12 @@ class DiscordRoleSync
         return array_map('strval', array_filter(config('discord.sync.news_roles')));
     }
 
+    /** @return array<string, array<int, string>> Discord role by VATSIM's number for the rating, by the column that has it */
+    private function ratingRoles(): array
+    {
+        return config('discord.sync.rating_roles', []);
+    }
+
     /** @return array<int, string> every Discord role this gives and takes away */
     private function managedRoles(): array
     {
@@ -379,6 +385,7 @@ class DiscordRoleSync
         return $this->linkedOnlyRoles ??= collect(Role::allDiscordRoleIds())
             ->merge(Site::whereNotNull('discord_role_id')->pluck('discord_role_id'))
             ->merge(array_values($this->newsRoles()))
+            ->merge(collect($this->ratingRoles())->flatten())
             ->map(fn ($id) => (string) $id)->filter()->unique()->values()->all();
     }
 
@@ -396,6 +403,13 @@ class DiscordRoleSync
         foreach ($this->newsRoles() as $preference => $discordRole) {
             if ((int) $user->userPreferences?->{$preference} === 1) {
                 $roles[] = $discordRole;
+            }
+        }
+
+        // None for a member VATSIM has not been asked about yet
+        foreach ($this->ratingRoles() as $column => $discordRoles) {
+            if ($user->{$column} !== null && isset($discordRoles[$user->{$column}])) {
+                $roles[] = (string) $discordRoles[$user->{$column}];
             }
         }
 

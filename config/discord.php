@@ -40,6 +40,38 @@ return [
             'ozpax_updates' => '1585650199601094686',
         ],
 
+        // VATSIM ratings (vatsim:update-members), by the users column that has the rating and VATSIM's number for it.
+        // Any other rating, such as Observer, a new pilot or no military rating, has no role.
+        'rating_roles' => [
+            'vatsim_rating' => [
+                2 => '1586372202117333012', // S1
+                3 => '1586372196446507098', // S2
+                4 => '1586372190767546490', // S3
+                5 => '1586372184585015386', // C1/C3
+                6 => '1586372184585015386',
+                7 => '1586372184585015386',
+                8 => '1586372176959770634', // I1/I3
+                9 => '1586372176959770634',
+                10 => '1586372176959770634',
+                11 => '1586372171175825472', // SUP
+                12 => '1586372160526753894', // ADM
+            ],
+            'vatsim_pilot_rating' => [
+                1 => '1586373365919256676', // PPL
+                3 => '1586373360324055233', // IR
+                7 => '1586373352401141800', // CMEL
+                15 => '1586373345526423562', // ATPL
+                31 => '1586373339453198467', // FI
+                63 => '1586373333472120993', // FE
+            ],
+            'vatsim_military_rating' => [
+                1 => '1586372225433468928', // M1
+                3 => '1586372218886037516', // M2
+                7 => '1586372213538558033', // M3
+                15 => '1586372207808880770', // M4
+            ],
+        ],
+
         // Given to anyone in the server without a linked account
         'unlinked_role' => '1528300889008373910',
 

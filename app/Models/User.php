@@ -76,6 +76,9 @@ class User extends Authenticatable
             'suspended_at' => 'datetime',
             'sessions_valid_from' => 'datetime',
             'welcomed_at' => 'datetime',
+            'vatsim_registered_at' => 'datetime',
+            'vatsim_rating_changed_at' => 'datetime',
+            'vatsim_checked_at' => 'datetime',
         ];
     }
 
@@ -137,6 +140,32 @@ class User extends Authenticatable
         $initials = mb_strtoupper(mb_substr((string) $this->fname, 0, 1).mb_substr((string) $this->lname, 0, 1));
 
         return $initials !== '' ? $initials : '?';
+    }
+
+    /**
+     * A VATSIM rating to show, such as "S3 (Senior Student)", or null if VATSIM has not been asked yet.
+     *
+     * $type: 'rating', 'pilot_rating' or 'military_rating'.
+     */
+    public function vatsimRating(string $type): ?string
+    {
+        $rating = $this->{"vatsim_{$type}"};
+
+        if ($rating === null) {
+            return null;
+        }
+
+        $names = config("vatsim.{$type}s")[$rating] ?? null;
+
+        return $names ? "{$names[0]} ({$names[1]})" : "Rating {$rating}";
+    }
+
+    /** The badge style for vatsimRating(), in the colour of its Discord role, or grey if it has none. */
+    public function vatsimRatingBadge(string $type): string
+    {
+        $colour = config("vatsim.{$type}s")[$this->{"vatsim_{$type}"}][2] ?? null;
+
+        return $colour ? "badge-rating-{$colour}" : 'badge-muted';
     }
 
     /** Whether they have yet to click "I understand" on the welcome popup. */
