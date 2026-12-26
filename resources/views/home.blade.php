@@ -18,7 +18,7 @@
             <p class="hero-note">One VATSIM sign-in for every project.</p>
         </div>
         <div class="hero-mark" aria-hidden="true">
-            <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
+            @include('partials.logo-animated')
         </div>
     </section>
 

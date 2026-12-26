@@ -163,6 +163,39 @@ main { flex: 1; padding: 2.5rem 0 4rem; }
 .hero-mark { justify-self: center; width: min(300px, 100%); }
 .hero-mark img { width: 100%; height: auto; display: block; filter: drop-shadow(0 0 60px rgba(47, 211, 164, .12)); }
 
+/* The homepage's animated logo (partials/logo-animated). Without motion it is there complete, lights and names on. */
+.logo-live { display: block; width: 100%; height: auto; overflow: visible; background: radial-gradient(closest-side, rgba(47, 211, 164, .12), transparent); }
+.logo-live .ring { fill: none; stroke: var(--paper); stroke-width: 2.8; stroke-linecap: round; transform-origin: 16px 16px; }
+.logo-live .teal { stroke: var(--teal); }
+.logo-live rect { fill: var(--paper); }
+.logo-live .hole { fill: var(--ink); }
+.logo-live .light { fill: var(--light); }
+.logo-live text { fill: var(--ink); font: 700 1.3px "Chakra Petch", var(--font); }
+
+@media (prefers-reduced-motion: no-preference) {
+    /* Start-up, 10 to 12 seconds: ring 0-2s, servers 1.9-4.5s, then each connects in turn from 4.7s */
+    .logo-live .ring { animation: logo-turn 90s linear infinite; }
+    .logo-live .ring path { stroke-dasharray: 1 2; animation: logo-draw 1.4s cubic-bezier(.6, 0, .2, 1) backwards; }
+    .logo-live .ring path:nth-child(2) { animation-delay: .3s; }
+    .logo-live .ring path:nth-child(3) { animation-delay: .6s; }
+
+    /* --in: the server slides in. The partial sets the rest: at --up its light runs --flicker for --for, then its name appears */
+    .logo-live .s1 { --in: 1.9s; }
+    .logo-live .s2 { --in: 2.6s; }
+    .logo-live .s3 { --in: 3.3s; }
+    .logo-live .server { animation: logo-install 1.2s cubic-bezier(.2, .8, .2, 1) var(--in) backwards; }
+    .logo-live .light { animation: var(--flicker) var(--for) linear var(--up) backwards; }
+    .logo-live text { animation: logo-name .4s ease-out calc(var(--up) + var(--for)) backwards; }
+}
+@keyframes logo-turn { to { transform: rotate(360deg); } }
+@keyframes logo-draw { 0% { stroke-dashoffset: 1; opacity: 0; } 8% { opacity: 1; } 100% { stroke-dashoffset: 0; } }
+@keyframes logo-install { from { transform: translateX(-5px); opacity: 0; } }
+@keyframes logo-flicker-2 { 0%, 6% { opacity: 0; } 10%, 26% { opacity: 1; } 32%, 50% { opacity: .1; } 54%, 64% { opacity: 1; } 70%, 90% { opacity: .1; } 96%, 100% { opacity: 1; } }
+@keyframes logo-flicker-3 { 0%, 4% { opacity: 0; } 7%, 12% { opacity: 1; } 16%, 34% { opacity: .1; } 38%, 54% { opacity: 1; } 58%, 66% { opacity: .1; } 69%, 74% { opacity: 1; } 78%, 92% { opacity: .1; } 96%, 100% { opacity: 1; } }
+@keyframes logo-flicker-4 { 0%, 3% { opacity: 0; } 5%, 9% { opacity: 1; } 12%, 26% { opacity: .1; } 29%, 44% { opacity: 1; } 48%, 54% { opacity: .1; } 57%, 61% { opacity: 1; } 64%, 78% { opacity: .1; } 81%, 88% { opacity: 1; } 91%, 95% { opacity: .1; } 98%, 100% { opacity: 1; } }
+@keyframes logo-flicker-5 { 0%, 3% { opacity: 0; } 5%, 16% { opacity: 1; } 19%, 24% { opacity: .1; } 27%, 30% { opacity: 1; } 33%, 47% { opacity: .1; } 50%, 62% { opacity: 1; } 65%, 69% { opacity: .1; } 72%, 75% { opacity: 1; } 78%, 86% { opacity: .1; } 88%, 92% { opacity: 1; } 94%, 97% { opacity: .1; } 99%, 100% { opacity: 1; } }
+@keyframes logo-name { from { opacity: 0; } }
+
 .section-title { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
 .section-title h2 { font-size: 1.35rem; margin: 0; }
 .section-title span { color: var(--faint); font-size: .9rem; }
