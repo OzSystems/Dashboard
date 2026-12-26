@@ -380,6 +380,12 @@ main { flex: 1; padding: 2.5rem 0 4rem; }
 
 .badges { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .project-icon { width: 26px; height: 26px; object-fit: contain; }
+/* Users page: three to a row, any more centred below */
+.project-icons { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; width: calc(3 * 26px + .8rem); }
+.discord-state { display: inline-flex; align-items: center; gap: .55rem; }
+.discord-state svg { width: 18px; height: 18px; }
+.in-server { fill: var(--discord); }
+.not-in-server { fill: none; stroke: var(--faint); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .linked { color: var(--teal); font-weight: 700; }
 .not-linked { color: var(--danger, #f87171); font-weight: 700; }
 .badge form { margin: 0; display: inline; }

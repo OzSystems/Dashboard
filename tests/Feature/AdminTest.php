@@ -50,6 +50,20 @@ class AdminTest extends TestCase
         $this->get("/admin/users/{$jane->id}")->assertOk()->assertSee('Janette Pilotson')->assertSee('Give role');
     }
 
+    public function test_the_user_list_shows_who_is_in_the_discord_server(): void
+    {
+        User::factory()->withDiscord()->create(['fname' => 'Janette', 'discord_member' => true]);
+        User::factory()->withDiscord()->create(['fname' => 'Samwise', 'discord_member' => false]);
+        User::factory()->create(['fname' => 'Newbie']);
+
+        $this->actingAs($this->lead())->get('/admin/users?search=Janette')
+            ->assertSee('aria-label="Linked"', false)->assertSee('aria-label="In the server"', false)->assertDontSee('aria-label="Not in the server"', false);
+        $this->get('/admin/users?search=Samwise')
+            ->assertSee('aria-label="Linked"', false)->assertSee('aria-label="Not in the server"', false)->assertDontSee('aria-label="In the server"', false);
+        $this->get('/admin/users?search=Newbie')
+            ->assertSee('aria-label="Not linked"', false)->assertDontSee('in the server"', false)->assertDontSee('In the server"', false);
+    }
+
     public function test_the_user_list_shows_and_filters_by_connected_projects(): void
     {
         [$bays, $pax] = collect(['OzBays', 'OzPAX'])->map(fn (string $name) => Site::create([
