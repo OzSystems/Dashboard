@@ -30,7 +30,7 @@ return [
     'projects' => [
         'ozbays' => [
             'name' => 'OzBays',
-            'tagline' => 'Live bay allocation',
+            'tagline' => 'Bay Assignment Tool',
             'description' => 'Automatic gate and bay assignments for VATSIM flights into Australian and Oceania airports, with a live map and airport boards.',
             'url' => env('OZBAYS_URL'),
             'logo' => 'img/projects/ozbays.svg',
@@ -38,7 +38,7 @@ return [
         ],
         'ozserver' => [
             'name' => 'OzServer',
-            'tagline' => 'vatSys coordination',
+            'tagline' => 'vatSys Plugin',
             'description' => 'A central authority server for vatSys that keeps airspace ownership and tag data consistent across every VATPAC controller.',
             'url' => env('OZSERVER_URL', 'https://ozserver.org'),
             'logo' => 'img/projects/ozserver.svg',
@@ -46,8 +46,8 @@ return [
         ],
         'ozpax' => [
             'name' => 'OzPAX',
-            'tagline' => 'Passenger simulation',
-            'description' => 'Turns real network traffic into individual passengers and cargo, each planning a journey and boarding real pilots\' aircraft.',
+            'tagline' => 'Passenger Itinerary Simulator',
+            'description' => 'Turns real network traffic into individual passenger itineraries, each planning a journey and boarding real pilots\' aircraft.',
             'url' => env('OZPAX_URL'),
             'logo' => 'img/projects/ozpax.svg',
             'accent' => '#ff8a5b',

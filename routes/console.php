@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\Schedule;
 // holds it up.
 Schedule::command('vatsim:feed')->everyMinute()->runInBackground();
 
+// Everyone's ratings, region and division from VATSIM, at 16:25 UTC (the middle of the Australian night). 7 seconds each, so in
+// the background: 107 members take about 13 minutes. Their Discord rating roles follow in the next role sync, below.
+Schedule::command('vatsim:update-members')->dailyAt('16:25')->withoutOverlapping(120)->runInBackground();
+
 // Discord roles and nicknames, every 10 minutes (:03, :13, ...: clear of the sites' five-minute syncs) - only where
 // DISCORD_SYNC_ENABLED is on
 Schedule::command('discord:sync-roles')

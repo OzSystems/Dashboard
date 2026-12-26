@@ -26,9 +26,24 @@ class AuthTest extends TestCase
 
     public function test_the_privacy_policy_is_public_and_linked(): void
     {
-        $this->get('/policy/privacy')->assertOk()->assertSee('Privacy Policy')->assertSee('@joshuam02');
+        $this->get('/policy/privacy')->assertOk()->assertSee('Privacy Policy')->assertSee('mailto:joshua@ozsystems.org')->assertSee('@joshuam02');
         $this->get('/login')->assertSee('/policy/privacy');
         $this->get('/')->assertSee('/policy/privacy');
+    }
+
+    public function test_the_privacy_policy_shows_what_changed_in_its_current_version(): void
+    {
+        $page = $this->get('/policy/privacy')->assertOk()->assertSee('Earlier versions')->getContent();
+
+        $this->assertSame(1, preg_match('/Version ([\d.]+)\. Last updated/', $page, $version));
+        $this->assertStringContainsString("What changed in version {$version[1]}", $page);
+        $this->assertStringContainsString('class="changed"', $page, 'Mark the new wording with $changedIn()');
+
+        // Each change links to a section that is there and tagged
+        $this->assertNotSame(0, preg_match_all('/href="#section-(\d+)"/', $page, $links));
+        foreach ($links[1] as $section) {
+            $this->assertMatchesRegularExpression("/<h2 id=\"section-{$section}\">[^<]*<span[^>]*>Updated</", $page);
+        }
     }
 
     public function test_the_animated_logo_is_only_on_the_homepage(): void
@@ -100,6 +115,18 @@ class AuthTest extends TestCase
         $this->assertSame(1, User::count());
     }
 
+    public function test_a_new_members_ratings_are_fetched_at_their_first_sign_in_only(): void
+    {
+        $this->fakeConnect(['cid' => 1234567, 'personal' => ['name_first' => 'Jane'], 'vatsim' => ['rating' => ['id' => 4]]]);
+
+        foreach ([1, 2] as $time) {
+            $this->withSession(['oauth_state.connect' => 'abc'])->get('/auth/connect/validate?code=xyz&state=abc')->assertRedirect('/profile');
+            $this->assertSame('S3 (Senior Student)', User::find(1234567)->vatsimRating('rating'));
+        }
+
+        $this->assertCount(1, Http::recorded(fn ($request) => str_contains($request->url(), 'api.vatsim.net')));
+    }
+
     public function test_connect_callback_rejects_a_mismatched_state(): void
     {
         Http::fake();
@@ -163,7 +190,9 @@ class AuthTest extends TestCase
         Http::fake([
             'connect.test/oauth/token' => Http::response(['access_token' => 'token']),
             'connect.test/api/user' => Http::response(['data' => $data]),
+            'api.vatsim.net/*' => Http::response(['id' => $data['cid'] ?? 0, 'rating' => 4, 'pilotrating' => 1, 'militaryrating' => 0]),
         ]);
+        Http::preventStrayRequests();
     }
 
     private function fakeDiscordUser(array $discordUser): void

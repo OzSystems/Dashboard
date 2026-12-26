@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Discord;
+use App\Services\DiscordRoleSync;
 use App\Services\VatsimConnect;
+use App\Services\VatsimMembers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
@@ -49,6 +52,11 @@ class AuthController extends Controller
                 'lname' => $data->personal->name_last ?? (string) $data->cid,
             ]
         );
+
+        // A new member's ratings, once the page has been sent, rather than at the next daily update
+        if ($user->fresh()->vatsim_checked_at === null) {
+            defer(fn () => $this->fetchRatings($user->id));
+        }
 
         return $this->signIn($request, $user);
     }
@@ -111,6 +119,21 @@ class AuthController extends Controller
         ])->save();
 
         return $this->logout($request)->with('success', 'You have been signed out everywhere. Other sites follow within a few minutes.');
+    }
+
+    private function fetchRatings(int $cid): void
+    {
+        $vatsim = app(VatsimMembers::class);
+
+        try {
+            $vatsim->save($cid, $vatsim->find($cid));
+        } catch (RuntimeException $e) {
+            Log::warning("Could not get {$cid}'s ratings at sign in: {$e->getMessage()}"); // the daily update will
+
+            return;
+        }
+
+        app(DiscordRoleSync::class)->syncMemberSoon(User::find($cid));
     }
 
     private function signIn(Request $request, User $user): RedirectResponse

@@ -59,7 +59,7 @@
                             </div>
                         </td>
                         <td>
-                            <div class="badges">
+                            <div class="project-icons">
                                 @foreach ($user->sites as $site)
                                     @if ($logo = config("ozsystems.projects.{$site->key}.logo"))
                                         <img src="{{ asset($logo) }}" class="project-icon" width="26" height="26" alt="{{ $site->name }}" title="{{ $site->name }}">
@@ -71,7 +71,15 @@
                         </td>
                         <td>
                             @if ($user->hasDiscord())
-                                <span class="linked" role="img" aria-label="Linked" title="{{ $user->discord_username ?? 'Linked' }}">&#10003;</span>
+                                <span class="discord-state">
+                                    <span class="linked" role="img" aria-label="Linked" title="{{ $user->discord_username ?? 'Linked' }}">&#10003;</span>
+                                    {{-- A person: solid in the server, crossed out when not --}}
+                                    @if ($user->discord_member)
+                                        <svg class="in-server" viewBox="0 0 20 20" role="img" aria-label="In the server"><title>In the server</title><circle cx="10" cy="6" r="3.6"/><path d="M3 17c0-3.6 3-5.8 7-5.8s7 2.2 7 5.8z"/></svg>
+                                    @else
+                                        <svg class="not-in-server" viewBox="0 0 20 20" role="img" aria-label="Not in the server"><title>Not in the server</title><circle cx="10" cy="6" r="3"/><path d="M3.6 16.5c0-3 2.6-4.9 6.4-4.9s6.4 1.9 6.4 4.9zM2.5 2.5l15 15"/></svg>
+                                    @endif
+                                </span>
                             @else
                                 <span class="not-linked" role="img" aria-label="Not linked" title="Not linked">&#10007;</span>
                             @endif

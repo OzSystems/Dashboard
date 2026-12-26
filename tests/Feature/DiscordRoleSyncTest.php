@@ -58,6 +58,25 @@ class DiscordRoleSyncTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->method() === 'POST' && str_contains($request['content'], '1/1 members updated'));
     }
 
+    public function test_members_get_the_roles_of_their_vatsim_ratings_and_lose_the_old_ones(): void
+    {
+        config(['discord.sync.rating_roles' => ['vatsim_rating' => [3 => '602', 4 => '603', 5 => '604', 7 => '604'], 'vatsim_pilot_rating' => [1 => '631', 3 => '632'], 'vatsim_military_rating' => [1 => '651']]]);
+        $this->linked('111')->forceFill(['vatsim_rating' => 4, 'vatsim_pilot_rating' => 3, 'vatsim_military_rating' => 1])->save(); // was an S2
+        $this->linked('222')->forceFill(['vatsim_rating' => 7, 'vatsim_military_rating' => 0])->save(); // was a C1: the same role
+        $this->linked('333')->forceFill(['vatsim_rating' => 1, 'vatsim_pilot_rating' => 0, 'vatsim_military_rating' => 0])->save();
+        $this->linked('444'); // not asked about yet
+        $this->guild([
+            $this->member('111', ['501', '602', '631']), $this->member('222', ['501', '604']),
+            $this->member('333', ['501', '602', '651']), $this->member('444', ['501']), $this->member('555', ['603']), // not linked
+        ]);
+
+        $this->artisan('discord:sync-roles')->assertSuccessful();
+
+        foreach (['111' => ['603', '632', '651'], '222' => ['604'], '333' => [], '444' => [], '555' => []] as $id => $ratings) {
+            $this->assertEqualsCanonicalizing($ratings, array_values(array_intersect($this->rolesAfter((string) $id), ['602', '603', '604', '631', '632', '651'])), "member {$id}");
+        }
+    }
+
     public function test_a_role_gives_all_its_discord_roles_and_a_shared_one_stays_while_any_role_gives_it(): void
     {
         Role::findByName('OzBays: PAC Maintainer')->update(['discord_role_ids' => ['510', '520']]);

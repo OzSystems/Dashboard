@@ -1,6 +1,6 @@
-{{-- Shown on OzSystems' own pages until the member clicks "I understand". Closing it only hides it for this visit
-     (public/js/welcome.js). Signing in to another site never loads a page here, so does not show it. --}}
-<dialog class="welcome" id="welcome" aria-labelledby="welcome-title" data-member="{{ $user->id }}">
+{{-- Shown on OzSystems' own pages until the member clicks "I understand". Closing it only hides it until the
+     next page or reload (public/js/welcome.js). Signing in to another site never loads a page here, so does not show it. --}}
+<dialog class="welcome" id="welcome" aria-labelledby="welcome-title">
     <div class="welcome-head">
         <img src="{{ asset('img/brand/ozsystems-mark-on-dark.svg') }}" alt="">
         <h2 id="welcome-title">Welcome to OzSystems, {{ $user->fullName('F') }}!</h2>

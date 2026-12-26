@@ -60,14 +60,26 @@
     <section class="card" id="account">
         <div class="card-head">
             <h2>Account details</h2>
-            <p>These come from VATSIM and are refreshed every time you sign in. To change them, update your VATSIM account.</p>
+            <p>These details come from VATSIM, so change them there. Your name and email update when you sign in, and the rest every 24 hours.{{ $user->vatsim_checked_at ? ' Last updated '.$user->vatsim_checked_at->format('j M Y, H:i').'Z.' : '' }}</p>
         </div>
         <div class="card-body">
             <dl class="details">
                 <div><dt>VATSIM CID</dt><dd>{{ $user->id }}</dd></div>
                 <div><dt>Name</dt><dd>{{ $user->fname }} {{ $user->lname }}</dd></div>
                 <div><dt>Email</dt><dd>{{ $user->email ?: 'Not shared' }}</dd></div>
-                <div><dt>Member since</dt><dd>{{ $user->created_at?->format('j M Y') ?? 'Unknown' }}</dd></div>
+                @if ($user->vatsim_rating === null)
+                    <div><dt>Ratings</dt><dd>Not received from VATSIM yet.</dd></div>
+                @else
+                    @foreach (['rating' => 'ATC rating', 'pilot_rating' => 'Pilot rating', 'military_rating' => 'Military rating'] as $type => $label)
+                        <div><dt>{{ $label }}</dt><dd><span class="badge {{ $user->vatsimRatingBadge($type) }}">{{ $user->vatsimRating($type) ?? 'Unknown' }}</span></dd></div>
+                    @endforeach
+                    <div><dt>Region</dt><dd>{{ $user->vatsim_region ?? 'None' }}</dd></div>
+                    <div><dt>Division</dt><dd>{{ $user->vatsim_division ?? 'None' }}</dd></div>
+                    <div><dt>Subdivision</dt><dd>{{ $user->vatsim_subdivision ?? 'None' }}</dd></div>
+                    <div><dt>Last rating change</dt><dd>{{ $user->vatsim_rating_changed_at?->format('j M Y') ?? 'None' }}</dd></div>
+                    <div><dt>Joined VATSIM</dt><dd>{{ $user->vatsim_registered_at?->format('j M Y') ?? 'Unknown' }}</dd></div>
+                @endif
+                <div><dt>Joined OzSystems</dt><dd>{{ $user->created_at?->format('j M Y') ?? 'Unknown' }}</dd></div>
             </dl>
         </div>
     </section>
