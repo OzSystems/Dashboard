@@ -31,6 +31,19 @@ class AuthTest extends TestCase
         $this->get('/')->assertSee('/policy/privacy');
     }
 
+    public function test_the_animated_logo_is_only_on_the_homepage(): void
+    {
+        $response = $this->get('/')->assertOk()->assertSee('class="logo-live"', false);
+        foreach (config('ozsystems.projects') as $project) {
+            $response->assertSee('--light: '.$project['accent'], false)->assertSee($project['name'].'</text>', false);
+        }
+        $this->assertSame(3, preg_match_all('/--flicker: logo-flicker-[2-5]; --up: [\d.]+s; --for: [\d.]+s/', $response->getContent()));
+
+        foreach (['/login', '/policy/privacy'] as $page) {
+            $this->get($page)->assertOk()->assertDontSee('logo-live', false);
+        }
+    }
+
     public function test_wrapped_is_public_and_says_it_returns_in_2027(): void
     {
         $this->get('/wrapped')->assertOk()
