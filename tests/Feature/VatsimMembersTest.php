@@ -37,6 +37,7 @@ class VatsimMembersTest extends TestCase
             User::factory()->create(['id' => 1000001]);
             User::factory()->create(['id' => 1000002]);
             User::factory()->create(['id' => 1000003, 'deleted' => true]);
+            User::factory()->create(['id' => 1]); // a system user
         });
         Http::fake([
             'api.vatsim.net/v2/members/1000001' => Http::response($this->member(1000001)),

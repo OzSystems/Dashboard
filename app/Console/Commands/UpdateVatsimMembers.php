@@ -24,6 +24,9 @@ class UpdateVatsimMembers extends Command
     /** Failures in a row before giving up until the next run: VATSIM is down, not one member's problem. */
     private const GIVE_UP_AFTER = 5;
 
+    /** Accounts for the system itself, which are not VATSIM members. */
+    private const SYSTEM_USERS = [0, 1];
+
     /** Times to try each member. VATSIM answers HTTP 500 to about 1 in 8 at random, and is fine when asked again. */
     private const TRIES = 3;
 
@@ -42,6 +45,7 @@ class UpdateVatsimMembers extends Command
         $cids = $cid !== null && $dryRun
             ? collect([(int) $cid])
             : User::where('deleted', false)
+                ->whereNotIn('id', self::SYSTEM_USERS)
                 ->when($cid !== null, fn ($query) => $query->whereKey($cid))
                 ->when(! $dryRun, fn ($query) => $query->orderByRaw('vatsim_checked_at is not null')->orderBy('vatsim_checked_at'))
                 ->orderBy('id')
