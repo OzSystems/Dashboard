@@ -24,6 +24,9 @@ class UpdateVatsimMembers extends Command
     /** Failures in a row before giving up until the next run: VATSIM is down, not one member's problem. */
     private const GIVE_UP_AFTER = 5;
 
+    /** Times to try each member. VATSIM answers HTTP 500 to about 1 in 8 at random, and is fine when asked again. */
+    private const TRIES = 3;
+
     public function handle(VatsimMembers $vatsim): int
     {
         $cid = $this->argument('cid');
@@ -50,24 +53,37 @@ class UpdateVatsimMembers extends Command
             return self::FAILURE;
         }
 
-        $updated = $missing = $failed = $inARow = 0;
+        $updated = $missing = $inARow = 0;
+        $tries = [];
+        $failed = []; // CID => why, for those that have not worked yet
+        $queue = $cids->all();
 
-        foreach ($cids as $i => $id) {
-            if ($i > 0) {
+        // Those that fail go to the back of the queue, to be tried again after everyone else
+        while ($queue !== []) {
+            $id = array_shift($queue);
+
+            if ($tries !== []) {
                 Sleep::for(self::PAUSE)->seconds();
             }
+
+            $tries[$id] = ($tries[$id] ?? 0) + 1;
 
             try {
                 $member = $this->find($vatsim, $id);
                 $inARow = 0;
+                unset($failed[$id]);
             } catch (RuntimeException $e) {
-                $failed++;
-                $this->warn("{$id}: {$e->getMessage()}");
-                Log::warning("vatsim:update-members: {$id}: {$e->getMessage()}");
+                $failed[$id] = $e->getMessage();
+                $again = $tries[$id] < self::TRIES;
+                $this->warn("{$id}: {$e->getMessage()}".($again ? ', will try again' : ''));
 
                 if (++$inARow === self::GIVE_UP_AFTER) {
                     $this->error('Stopped, as VATSIM keeps failing.');
                     break;
+                }
+
+                if ($again) {
+                    $queue[] = $id;
                 }
 
                 continue;
@@ -86,9 +102,13 @@ class UpdateVatsimMembers extends Command
             }
         }
 
-        $this->info(($dryRun ? 'Not saved. ' : '')."{$updated} found, {$missing} not on VATSIM, {$failed} failed, of {$cids->count()}.");
+        foreach ($failed as $id => $why) {
+            Log::warning("vatsim:update-members: {$id}: {$why}, after {$tries[$id]} tries");
+        }
 
-        return $failed > 0 ? self::FAILURE : self::SUCCESS;
+        $this->info(($dryRun ? 'Not saved. ' : '')."{$updated} found, {$missing} not on VATSIM, ".count($failed)." failed, of {$cids->count()}.");
+
+        return $failed !== [] ? self::FAILURE : self::SUCCESS;
     }
 
     /** @return array<string, mixed>|null */
